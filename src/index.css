@@ -6,7 +6,7 @@
   font-family:
     system-ui,
     -apple-system,
-    'Segoe UI',
+    "Segoe UI",
     Roboto,
     sans-serif;
   background: var(--bg);
@@ -57,10 +57,14 @@ body {
   width: 100%;
   display: flex;
   justify-content: center;
+  overflow: hidden;
+  min-width: 0;
 }
 
 .board {
-  width: min(100%, 560px);
+  /* Square board up to 560 px, fitting within viewport and header/footer space. */
+  inline-size: min(100vw - 40px, 100dvh - 250px, 560px);
+  block-size: min(100vw - 40px, 100dvh - 250px, 560px);
 }
 
 .app-footer {
