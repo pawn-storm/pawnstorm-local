@@ -1,0 +1,73 @@
+name: Conflict status
+
+# Sends factory pull requests that conflict with main back to the developer. The delivery
+# watchdog skips a pull request GitHub cannot merge, and the developer automation revises a
+# pull request only when `software-factory/review` fails, so without this a conflicted pull
+# request waits forever. The failure is set once per head commit; the developer's next push
+# is a new head that goes through review and QA again.
+#
+# GitHub runs no pull_request workflows (CI, review status) for a pull request that conflicts,
+# so a head pushed to an already conflicted branch would carry no status at all; pushes to
+# factory branches are marked here too. The schedule is only a backstop: GitHub may delay
+# or skip scheduled runs.
+
+on:
+  push:
+    branches: [main, 'factory/**']
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  statuses: write
+  # Commenting on a pull request needs pull-requests, not only issues.
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: conflict-status
+
+jobs:
+  mark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Mark conflicted factory pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          DESCRIPTION: 'Conflicts with main: merge main into this branch and resolve'
+        run: |
+          set -euo pipefail
+          # GitHub recomputes mergeability in the background after main moves.
+          [ "$EVENT" = push ] && sleep 30
+          gh api "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.ref | test("^factory/(issue|PSL)-[0-9]+$")) | .number' |
+            while read -r number; do
+              mergeable=null
+              for _ in 1 2 3 4 5 6; do
+                pr=$(gh api "repos/$REPO/pulls/$number")
+                mergeable=$(jq -r .mergeable <<<"$pr")
+                [ "$mergeable" != null ] && break
+                sleep 10
+              done
+              if [ "$(jq -r .head.repo.full_name <<<"$pr")" != "$REPO" ] || [ "$mergeable" != false ]; then
+                echo "#$number: mergeable=$mergeable"
+                continue
+              fi
+              sha=$(jq -r .head.sha <<<"$pr")
+              current=$(gh api "repos/$REPO/commits/$sha/statuses" \
+                --jq '[.[] | select(.context == "software-factory/review")][0].description // ""')
+              if [ "$current" = "$DESCRIPTION" ]; then
+                echo "#$number: already sent back"
+                continue
+              fi
+              gh api "repos/$REPO/statuses/$sha" -f state=failure -f context=software-factory/review \
+                -f description="$DESCRIPTION" -f target_url="https://github.com/$REPO/pull/$number" --silent
+              body=$(printf '%s\n\n%s' \
+                "This pull request conflicts with \`main\` at \`${sha:0:7}\`, so it cannot be merged. Merge \`main\` into the branch, resolve the conflicts keeping both changes' behaviour, run the full checks from AGENTS.md, and push." \
+                '_Posted by the conflict-status workflow; no AI was used to generate this comment._')
+              gh api "repos/$REPO/issues/$number/comments" -f body="$body" --silent
+              echo "#$number: conflicts with main; sent back to the developer"
+            done

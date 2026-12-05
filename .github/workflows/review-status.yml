@@ -1,0 +1,70 @@
+name: Review status
+
+# Mirrors the verdict of the OpenHands code-review automation as the commit status
+# `software-factory/review`. The delivery watchdog merges only when that status succeeds,
+# and the developer automation revises a pull request when it fails. The reviewer itself
+# publishes only a native review, so nothing else sets the status.
+
+# Trusts only reviews by the account named in the FACTORY_REVIEWER repository variable (the
+# owner of the code-review automation's token) that carry the OpenHands disclosure. The
+# developer and QA agents act as other identities, so they cannot produce a trusted review.
+# Edits are ignored so an old review cannot be rewritten into an approval.
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  statuses: write
+  # Labelling a pull request needs pull-requests, not only issues.
+  pull-requests: write
+  issues: write
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The job must succeed whenever it ignores a review: the watchdog refuses to merge
+      # a head with any unsuccessful workflow run.
+      - name: Set software-factory/review from the review verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.review.commit_id }}
+          REVIEWER: ${{ github.event.review.user.login }}
+          TRUSTED_REVIEWER: ${{ vars.FACTORY_REVIEWER }}
+          BODY: ${{ github.event.review.body }}
+          REVIEW_URL: ${{ github.event.review.html_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TRUSTED_REVIEWER" ]; then
+            echo '::error::Set the FACTORY_REVIEWER repository variable to the code reviewer login'
+            exit 1
+          fi
+          if [ "$REVIEWER" != "$TRUSTED_REVIEWER" ]; then
+            echo "Review by $REVIEWER, not the factory reviewer: ignored"
+            exit 0
+          fi
+          if ! grep -qE 'by an AI agent \(OpenHands\)|<!-- openhands-review-' <<<"$BODY"; then
+            echo 'Not an OpenHands review: ignored'
+            exit 0
+          fi
+          # Same rule as the reviewer automation: the verdict ends the body, ignoring the
+          # "LLM profile: … · Model: …" footer the automation appends.
+          last=$(tr -d '\r' <<<"$BODY" \
+            | grep -vE '^[[:space:]]*LLM profile: .* · Model: .*$' \
+            | sed -e 's/[[:space:]]*$//' | grep -v '^$' | tail -n 1 || true)
+          case "$last" in
+            *'✅ APPROVED') state=success description='Code review approved' ;;
+            *'🔄 CHANGES REQUESTED' | *'⏸ INCONCLUSIVE') state=failure description='Code review requested changes' ;;
+            *'🛑 MAINTAINER DECISION REQUIRED') state=pending description='Needs a maintainer decision' ;;
+            *) echo 'No verdict on the last line: ignored'; exit 0 ;;
+          esac
+          gh api "repos/$REPO/statuses/$SHA" \
+            -f state="$state" -f context=software-factory/review \
+            -f description="$description" -f target_url="$REVIEW_URL" --silent
+          echo "software-factory/review = $state on $SHA"
+          if [ "$state" = pending ]; then
+            gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=needs-human' --silent
+          fi
