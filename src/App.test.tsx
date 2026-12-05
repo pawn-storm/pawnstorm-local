@@ -19,4 +19,10 @@ describe('App', () => {
       `v${packageJson.version}`,
     )
   })
+
+  it('exposes the board to screen readers with the label "Chess board"', () => {
+    render(<App />)
+    const board = screen.getByLabelText('Chess board')
+    expect(board).toHaveAttribute('data-testid', 'board')
+  })
 })
