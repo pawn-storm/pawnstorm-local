@@ -71,6 +71,15 @@ export function Board({ game, orientation = 'white' }: BoardProps) {
       showAnimations: false,
       onPieceDrop: handlePieceDrop,
       onSquareClick: handleSquareClick,
+      // The square colours are the library's own; the notation colours are
+      // picked so the coordinate labels reach a 4.5:1 contrast ratio
+      // against the square they sit on (#2f3a28 on #f0d9b5 is ~8.7:1,
+      // #14180f on #b58863 is ~5.7:1). The dark square's label is the dark
+      // colour rather than the light one, which cannot reach the ratio.
+      lightSquareStyle: { backgroundColor: '#f0d9b5' },
+      darkSquareStyle: { backgroundColor: '#b58863' },
+      lightSquareNotationStyle: { color: '#2f3a28' },
+      darkSquareNotationStyle: { color: '#14180f' },
     }),
     [fen, orientation, handlePieceDrop, handleSquareClick],
   )

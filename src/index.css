@@ -1,5 +1,9 @@
-:root {
-  color-scheme: light dark;
+/* Both themes are driven by these custom properties. A `data-theme`
+   attribute set by the app wins; without one (the first paint, before
+   React resolves the theme) the system preference applies. */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
   --bg: #f4f5ef;
   --ink: #1c2117;
   --muted: #5a6352;
@@ -13,8 +17,16 @@
   color: var(--ink);
 }
 
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #151912;
+  --ink: #e8ece2;
+  --muted: #a2ab99;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
+    color-scheme: dark;
     --bg: #151912;
     --ink: #e8ece2;
     --muted: #a2ab99;
@@ -36,6 +48,7 @@ body {
   align-items: center;
   gap: 1.25rem;
   padding: 1.5rem 1rem;
+  position: relative;
 }
 
 /* On short viewports (a phone in landscape) the page chrome shrinks so the
@@ -95,4 +108,22 @@ body {
 
 .app-footer a {
   color: inherit;
+}
+
+.theme-toggle {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.375rem;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--ink);
 }
