@@ -7,7 +7,12 @@ type BoardProps = {
 
 export function Board({ fen, orientation = 'white' }: BoardProps) {
   return (
-    <div className="board" data-testid="board">
+    <div
+      className="board"
+      data-testid="board"
+      role="region"
+      aria-label="Chess board"
+    >
       <Chessboard
         options={{
           id: 'main-board',
