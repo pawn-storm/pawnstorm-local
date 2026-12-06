@@ -6,11 +6,16 @@ import { Game } from './game/game'
 
 export default function App() {
   const [game] = useState(() => new Game())
-  // The engine must not hold the page up: the board renders while it loads.
+  // The engine must not hold the page up: the board renders first, and the
+  // hook hands out the engine once its effect has created it. `null` between
+  // renders means "not created yet" or "being replaced"; both show "loading".
   const engine = useEngine()
   const [status, setStatus] = useState<EngineStatus>('loading')
 
-  useEffect(() => engine.onStatusChange(setStatus), [engine])
+  useEffect(() => {
+    if (engine === null) return
+    return engine.onStatusChange(setStatus)
+  }, [engine])
 
   return (
     <div className="app">
