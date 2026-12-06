@@ -38,6 +38,23 @@ body {
   padding: 1.5rem 1rem;
 }
 
+/* On short viewports (a phone in landscape) the page chrome shrinks so the
+   whole board fits without scrolling: no tagline, tighter spacing. */
+@media (max-height: 500px) {
+  .app {
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+  }
+
+  .app-header h1 {
+    font-size: 1.2rem;
+  }
+
+  .tagline {
+    display: none;
+  }
+}
+
 .app-header {
   text-align: center;
 }
@@ -60,7 +77,14 @@ body {
 }
 
 .board {
+  /* Square, capped at 560px, and limited by the viewport width. On short
+     viewports also limited by the height left below the header (105px of
+     compacted page chrome once the media query above applies). */
   width: min(100%, 560px);
+
+  @media (max-height: 500px) {
+    width: min(100%, 560px, calc(100dvh - 105px));
+  }
 }
 
 .app-footer {
