@@ -45,8 +45,10 @@ CI runs the same checks.
 - Test hooks: put `data-testid` (kebab-case, e.g. `new-game-button`, `move-list`) on interactive
   elements and page regions. The board already exposes `data-square="e4"` on each square and
   `data-piece="wP"` on each piece.
-- The engine must be deterministic in tests: the page accepts a URL parameter (the engine story
-  defines it) that makes the engine reply quickly with repeatable moves.
+- The engine must be deterministic in tests: the page accepts a URL parameter `?engine=test`
+  that makes the engine reply quickly with repeatable moves (`ucinewgame` plus a fixed shallow
+  search before each query). The engine hook is exposed on `window.pawnstormEngine` for
+  Playwright, with `bestMove(fen)` returning the engine's move in UCI notation.
 - Accessibility: real `<button>` elements, dialogs with `role="dialog"` and a label, everything
   usable by keyboard.
 - No new runtime dependency unless the story needs it; explain any you add in the PR.

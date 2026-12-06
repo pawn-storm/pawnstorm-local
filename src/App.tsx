@@ -1,9 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Board } from './components/Board'
+import { useEngine } from './engine'
+import type { EngineStatus } from './engine'
 import { Game } from './game/game'
 
 export default function App() {
   const [game] = useState(() => new Game())
+  // The engine must not hold the page up: the board renders first, and the
+  // hook hands out the engine once its effect has created it. `null` between
+  // renders means "not created yet" or "being replaced"; both show "loading".
+  const engine = useEngine()
+  const [status, setStatus] = useState<EngineStatus>('loading')
+
+  useEffect(() => {
+    if (engine === null) return
+    return engine.onStatusChange(setStatus)
+  }, [engine])
+
   return (
     <div className="app">
       <header className="app-header">
@@ -16,6 +29,14 @@ export default function App() {
         <Board game={game} />
       </main>
       <footer className="app-footer">
+        <span data-testid="engine-status">
+          {status === 'ready'
+            ? 'Engine ready'
+            : status === 'unavailable'
+              ? 'Engine unavailable'
+              : 'Engine loading'}
+        </span>{' '}
+        ·{' '}
         <a href="https://github.com/pawn-storm/pawnstorm-local">
           Source on GitHub
         </a>{' '}

@@ -7,7 +7,7 @@ import type {
 } from 'react-chessboard'
 import type { Game } from '../game/game'
 
-type BoardProps = {
+export type BoardProps = {
   game: Game
   orientation?: 'white' | 'black'
 }
