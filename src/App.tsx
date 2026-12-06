@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Board } from './components/Board'
-import { START_FEN } from './game/position'
+import { Game } from './game/game'
 
 export default function App() {
+  const [game] = useState(() => new Game())
   return (
     <div className="app">
       <header className="app-header">
@@ -11,7 +13,7 @@ export default function App() {
         </p>
       </header>
       <main className="app-main">
-        <Board fen={START_FEN} />
+        <Board game={game} />
       </main>
       <footer className="app-footer">
         <a href="https://github.com/pawn-storm/pawnstorm-local">
