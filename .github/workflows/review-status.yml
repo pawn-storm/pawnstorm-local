@@ -5,6 +5,10 @@ name: Review status
 # and the developer automation revises a pull request when it fails. The reviewer itself
 # publishes only a native review, so nothing else sets the status.
 
+# A review without a verdict would leave the head with no status, so the pull request would
+# wait forever. Instead the reviewer is asked to review the same head again, at most
+# MAX_REQUESTS times per head, and then the pull request is handed to a maintainer.
+
 # Trusts only reviews by the account named in the FACTORY_REVIEWER repository variable (the
 # owner of the code-review automation's token) that carry the OpenHands disclosure. The
 # developer and QA agents act as other identities, so they cannot produce a trusted review.
@@ -36,6 +40,11 @@ jobs:
           TRUSTED_REVIEWER: ${{ vars.FACTORY_REVIEWER }}
           BODY: ${{ github.event.review.body }}
           REVIEW_URL: ${{ github.event.review.html_url }}
+          REVIEW_ID: ${{ github.event.review.id }}
+          MAX_REQUESTS: 2
+          # Lets a reviewer that posts its verdict as a second review finish before it is asked again.
+          SETTLE_SECONDS: 120
+          TRIGGER_LABEL: openhands-review
         run: |
           set -euo pipefail
           if [ -z "$TRUSTED_REVIEWER" ]; then
@@ -51,16 +60,65 @@ jobs:
             exit 0
           fi
           # Same rule as the reviewer automation: the verdict ends the body, ignoring the
-          # "LLM profile: … · Model: …" footer the automation appends.
-          last=$(tr -d '\r' <<<"$BODY" \
+          # "LLM profile: … · Model: …" footer the automation appends. Local models sometimes
+          # write "\n" escape sequences instead of line breaks; they count as line breaks.
+          last=$(tr -d '\r' <<<"$BODY" | sed 's/\\n/\n/g' \
             | grep -vE '^[[:space:]]*LLM profile: .* · Model: .*$' \
             | sed -e 's/[[:space:]]*$//' | grep -v '^$' | tail -n 1 || true)
+          state=''
           case "$last" in
             *'✅ APPROVED') state=success description='Code review approved' ;;
             *'🔄 CHANGES REQUESTED' | *'⏸ INCONCLUSIVE') state=failure description='Code review requested changes' ;;
             *'🛑 MAINTAINER DECISION REQUIRED') state=pending description='Needs a maintainer decision' ;;
-            *) echo 'No verdict on the last line: ignored'; exit 0 ;;
           esac
+          if [ -z "$state" ]; then
+            sleep "$SETTLE_SECONDS"
+            head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+            newer=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq \
+              ".[] | select(.user.login == \"$TRUSTED_REVIEWER\" and .commit_id == \"$SHA\" and .id > $REVIEW_ID) | .id" \
+              | wc -l)
+            if [ "$head" != "$SHA" ] || [ "$newer" -gt 0 ]; then
+              echo 'No verdict, but the head has moved on or been reviewed again: ignored'
+              exit 0
+            fi
+            marker="<!-- review-status:no-verdict:$SHA -->"
+            asked=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq \
+              ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id" \
+              | wc -l)
+            if [ "$asked" -ge "$MAX_REQUESTS" ]; then
+              gh api "repos/$REPO/statuses/$SHA" \
+                -f state=pending -f context=software-factory/review \
+                -f description="No verdict after $asked requests: needs a maintainer" \
+                -f target_url="$REVIEW_URL" --silent
+              gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=needs-human' --silent
+              echo "No verdict after $asked requests: needs-human on $SHA"
+              exit 0
+            fi
+            request=$((asked + 1))
+            comment=$(cat <<EOF
+          $marker
+          The factory reviewer's [review]($REVIEW_URL) of $SHA has no verdict on its last line, so no \`software-factory/review\` status was set and this pull request cannot move on.
+
+          Reviewer: review this head again. Write the review body with real line breaks, not \`\n\` escape sequences, and end it with exactly one of these lines:
+
+          ✅ APPROVED
+          🔄 CHANGES REQUESTED
+          ⏸ INCONCLUSIVE
+          🛑 MAINTAINER DECISION REQUIRED
+
+          Request $request of $MAX_REQUESTS for this head; after that a maintainer is asked instead.
+          EOF
+            )
+            # The reviewer reviews an already reviewed head again only when a comment by another
+            # account and a `labeled` event for its trigger label both follow its review. The label
+            # is removed first because adding a label already present records no event, and the
+            # comment comes first so a scan between the two cannot find the label without it.
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$comment" --silent
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$TRIGGER_LABEL" --silent 2>/dev/null || true
+            gh api "repos/$REPO/issues/$PR/labels" -f "labels[]=$TRIGGER_LABEL" --silent
+            echo "No verdict: asked the reviewer to review $SHA again ($request of $MAX_REQUESTS)"
+            exit 0
+          fi
           gh api "repos/$REPO/statuses/$SHA" \
             -f state="$state" -f context=software-factory/review \
             -f description="$description" -f target_url="$REVIEW_URL" --silent
