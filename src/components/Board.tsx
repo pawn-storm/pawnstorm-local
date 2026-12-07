@@ -1,4 +1,10 @@
-import { useCallback, useMemo, useSyncExternalStore, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+  useState,
+} from 'react'
 import { Chessboard } from 'react-chessboard'
 import type {
   ChessboardOptions,
@@ -7,6 +13,7 @@ import type {
   SquareHandlerArgs,
   SquareRenderer,
 } from 'react-chessboard'
+import type { ChessEngine } from '../engine'
 import type { Game } from '../game/game'
 import { squareHighlights } from '../game/highlights'
 import type { SquareHighlights } from '../game/highlights'
@@ -14,16 +21,62 @@ import type { SquareHighlights } from '../game/highlights'
 export type BoardProps = {
   game: Game
   orientation?: 'white' | 'black'
+  /**
+   * The engine the board asks for its reply after an accepted player move.
+   * Without one the board never replies to a move.
+   */
+  engine?: ChessEngine
 }
 
-export function Board({ game, orientation = 'white' }: BoardProps) {
+export function Board({ game, orientation = 'white', engine }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
   // The Game is mutable; subscribing through useSyncExternalStore is what
   // makes an accepted move re-render the board with the new position.
   const fen = useSyncExternalStore(game.subscribe, game.getSnapshot)
+  // While the engine searches for its reply, player input is blocked: the
+  // board is only interactive on the player's turn and only between the
+  // engine's searches.
+  const thinking = engine !== undefined && game.turn !== 'white'
 
+  // After an accepted player move, ask the engine for a Black move and play
+  // it through the same Game code, so the rules stay in one place. The move
+  // is applied only when it is still Black's turn: a fast remount or a
+  // position where the game is over must not get a stale reply.
+  //
+  // fen is read from the board's own subscription, not from the mutable
+  // Game: a move can land after the render (a queued click), and the
+  // effect must then ask about the position the click produced, not an
+  // older one or the game's end state.
+  useEffect(() => {
+    if (engine === undefined || game.turn !== 'black') return
+    let cancelled = false
+    const reply = async (): Promise<void> => {
+      try {
+        const move = await engine.bestMove(fen)
+        if (cancelled || move === null || game.turn !== 'black') return
+        // The move is applied only when it is still Black's turn: a fast
+        // remount or a finished game must not get a stale reply. The
+        // UCI move can carry a promotion letter (e7e8q); Game.move reads
+        // the promotion itself.
+        game.move(move.slice(0, 2), move.slice(2, 4), move.slice(4))
+      } catch {
+        // The engine failed (or became unavailable mid-search): the move
+        // stays played and the page reports the engine cannot reply,
+        // which the footer status already carries.
+      }
+    }
+    void reply()
+    return () => {
+      cancelled = true
+    }
+  }, [engine, fen, game])
+
+  // The effect and the event handlers below consult the turn through the
+  // Game itself, never a captured value: a queued click must be refused at
+  // the moment it lands, after the engine has replied.
   const select = useCallback(
     (square: string) => {
+      if (game.turn !== 'white') return
       setSelected(game.legalTargets(square).length > 0 ? square : null)
     },
     [game],
@@ -31,6 +84,9 @@ export function Board({ game, orientation = 'white' }: BoardProps) {
 
   const move = useCallback(
     (from: string, to: string) => {
+      // Only the player (White) moves pieces; the engine's move goes
+      // through the same Game.move but not through the board's input.
+      if (game.turn !== 'white') return false
       const moved = game.move(from, to)
       setSelected(null)
       return moved
@@ -40,9 +96,10 @@ export function Board({ game, orientation = 'white' }: BoardProps) {
 
   const handlePieceDragBegin = useCallback(
     ({ square }: PieceHandlerArgs) => {
+      if (thinking) return
       if (square) select(square)
     },
-    [select],
+    [select, thinking],
   )
 
   // Selection is owned by the press (mousedown), not the click: the
@@ -54,6 +111,7 @@ export function Board({ game, orientation = 'white' }: BoardProps) {
   // move; pressing anywhere else clears the selection.
   const handleSquareMouseDown = useCallback(
     ({ square, piece }: SquareHandlerArgs) => {
+      if (thinking) return
       if (selected !== null && game.isLegalMove(selected, square)) return
       if (piece === null) {
         setSelected(null)
@@ -67,18 +125,22 @@ export function Board({ game, orientation = 'white' }: BoardProps) {
             : null,
       )
     },
-    [game, selected],
+    [game, selected, thinking],
   )
 
   const handlePieceDrop = useCallback(
     ({ sourceSquare, targetSquare }: PieceDropHandlerArgs) => {
+      if (thinking) {
+        setSelected(null)
+        return false
+      }
       if (targetSquare === null) {
         setSelected(null)
         return false
       }
       return move(sourceSquare, targetSquare)
     },
-    [move],
+    [move, thinking],
   )
 
   // The piece standing on a square, read from the FEN; the board keeps
@@ -135,11 +197,12 @@ export function Board({ game, orientation = 'white' }: BoardProps) {
   // selected piece can reach the clicked square, make the move.
   const handleSquareClick = useCallback(
     ({ square }: SquareHandlerArgs) => {
+      if (thinking) return
       if (selected !== null && game.isLegalMove(selected, square)) {
         move(selected, square)
       }
     },
-    [game, move, selected],
+    [game, move, selected, thinking],
   )
 
   const squareStyles = useMemo<SquareHighlights>(

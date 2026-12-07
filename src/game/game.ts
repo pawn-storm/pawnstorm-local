@@ -1,5 +1,4 @@
-import { Chess } from 'chess.js'
-import type { Square } from 'chess.js'
+import { Chess, type PieceSymbol, type Square } from 'chess.js'
 
 /**
  * The game state: a chess.js position plus which squares the side to move
@@ -37,6 +36,11 @@ export class Game {
     return null
   }
 
+  /** Whose turn it is, in the shape the board compares against. */
+  get turn(): 'white' | 'black' {
+    return this.chess.turn() === 'w' ? 'white' : 'black'
+  }
+
   /** The current position, in the shape React needs for re-rendering. */
   getSnapshot = (): string => this.fen
 
@@ -66,11 +70,18 @@ export class Game {
 
   /**
    * Plays the move if it is legal; returns whether it was accepted.
-   * An illegal move leaves the position untouched.
+   * An illegal move leaves the position untouched. `promotion` is the
+   * UCI promotion letter (`q`, `r`, `b`, `n`) for a move that promotes.
    */
-  move(from: string, to: string): boolean {
+  move(from: string, to: string, promotion?: string): boolean {
     if (!this.isLegalMove(from, to)) return false
-    this.chess.move({ from, to })
+    this.chess.move({
+      from: from as Square,
+      to: to as Square,
+      ...(promotion === undefined || promotion === ''
+        ? {}
+        : { promotion: promotion as PieceSymbol }),
+    })
     for (const listener of this.listeners) listener()
     return true
   }

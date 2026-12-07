@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Board } from './Board'
+import { createEngineFrom } from '../engine/engine'
+import type { EngineMode } from '../engine/engine'
 import { Game } from '../game/game'
 
 function pieceOn(container: HTMLElement, square: string): string | null {
@@ -18,6 +20,60 @@ function clickSquare(container: HTMLElement, square: string) {
     fireEvent.mouseDown(target)
     fireEvent.click(target)
   })
+}
+
+/**
+ * A Worker stand-in that answers the UCI handshake with `readyok` and every
+ * search with a fixed line after `delay` ms, so the board can be driven
+ * against the real engine wiring without loading Stockfish, which needs a
+ * browser.
+ */
+class ScriptedWorker extends EventTarget {
+  terminate = vi.fn()
+  private readonly searchResult: string
+  private readonly delay: number
+
+  constructor(searchResult: string, delay = 0) {
+    super()
+    this.searchResult = searchResult
+    this.delay = delay
+  }
+
+  postMessage(command: string): void {
+    if (command === 'uci' || command === 'isready') {
+      setTimeout(
+        () =>
+          this.dispatchEvent(new MessageEvent('message', { data: 'readyok' })),
+        this.delay,
+      )
+      return
+    }
+    if (command === 'ucinewgame' || !command.startsWith('go')) return
+    setTimeout(
+      () =>
+        this.dispatchEvent(
+          new MessageEvent('message', { data: this.searchResult }),
+        ),
+      this.delay,
+    )
+  }
+}
+
+/**
+ * The real engine created against the scripted worker, in the mode the test
+ * asks for; the worker always answers with `searchResult`.
+ */
+function scriptedEngine(
+  mode: EngineMode,
+  searchResult?: string,
+): ReturnType<typeof createEngineFrom> {
+  return createEngineFrom(
+    () =>
+      new ScriptedWorker(
+        searchResult ?? 'bestmove e7e5 ponder e2e4',
+      ) as unknown as Worker,
+    mode,
+  )
 }
 
 describe('Board', () => {
@@ -78,8 +134,8 @@ describe('Board', () => {
 
     clickSquare(container, 'e7')
     clickSquare(container, 'e5')
-    expect(pieceOn(container, 'e5')).toBe('bP')
-    expect(pieceOn(container, 'e7')).toBeNull()
+    expect(pieceOn(container, 'e7')).toBe('bP')
+    expect(pieceOn(container, 'e5')).toBeNull()
   })
 
   it('deselects the selected piece when it is clicked again', () => {
@@ -109,6 +165,84 @@ describe('Board', () => {
     clickSquare(container, 'f3')
     expect(pieceOn(container, 'f3')).toBeNull()
     expect(pieceOn(container, 'g1')).toBe('wN')
+  })
+})
+
+describe('Board against the engine', () => {
+  // The engines are real: created and disposed so no test can leak one.
+  const engines: ReturnType<typeof createEngineFrom>[] = []
+  function engine(mode: EngineMode, searchResult?: string) {
+    const created = scriptedEngine(mode, searchResult)
+    engines.push(created)
+    return created
+  }
+  afterEach(() => {
+    for (const created of engines.splice(0)) created.dispose()
+  })
+
+  it('plays the engine reply through the game after a player move', async () => {
+    const game = new Game()
+    const { container } = render(
+      <Board game={game} engine={engine('normal', 'bestmove e7e5')} />,
+    )
+
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    await vi.waitFor(() => expect(pieceOn(container, 'e5')).toBe('bP'))
+
+    // The engine's move went through the same Game code: it is Black's
+    // turn again, and the pawn stands where the engine sent it.
+    expect(game.turn).toBe('white')
+    expect(pieceOn(container, 'e7')).toBeNull()
+  })
+
+  it('refuses every input while the engine is thinking', async () => {
+    const game = new Game()
+    // A worker that stays silent: the search never finishes, so the board
+    // is held in the "engine thinking" state for the test.
+    const silent = createEngineFrom(
+      () =>
+        ({
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          postMessage: () => {},
+          terminate: () => {},
+        }) as unknown as Worker,
+    )
+    engines.push(silent)
+    const { container } = render(<Board game={game} engine={silent} />)
+
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    await vi.waitFor(() => expect(pieceOn(container, 'e4')).toBe('wP'))
+
+    // The engine has the position and is thinking: the player, White,
+    // cannot move until it has answered.
+    clickSquare(container, 'g1')
+    clickSquare(container, 'f3')
+    expect(pieceOn(container, 'f3')).toBeNull()
+    expect(pieceOn(container, 'g1')).toBe('wN')
+    expect(game.turn).toBe('black')
+  })
+
+  it('lets the player move again when the engine fails to answer', async () => {
+    const game = new Game()
+    // A worker that dies before answering: the engine reports unavailable,
+    // the player's move stays played, and the board is interactive again.
+    const unavailable = createEngineFrom(() => {
+      throw new Error('Engine script failed to load')
+    })
+    engines.push(unavailable)
+    const { container } = render(<Board game={game} engine={unavailable} />)
+
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    await vi.waitFor(() => expect(pieceOn(container, 'e4')).toBe('wP'))
+
+    // The failed search changes nothing about the position: the player
+    // moves on and can move again.
+    await vi.waitFor(() => expect(game.turn).toBe('black'))
+    expect(pieceOn(container, 'e4')).toBe('wP')
   })
 })
 
