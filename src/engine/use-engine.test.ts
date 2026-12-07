@@ -8,7 +8,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { StrictMode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEngine } from './use-engine'
 import type { ChessEngine } from './engine'
 
@@ -20,7 +20,7 @@ type WindowWithEngine = Window & { pawnstormEngine?: ChessEngine }
 
 const window_ = window as WindowWithEngine
 
-function fakeEngine(created: FakeEngine[]): FakeEngine {
+function fakeEngine(): FakeEngine {
   let disposed = false
   const engine = {
     ready: Promise.resolve(),
@@ -34,7 +34,6 @@ function fakeEngine(created: FakeEngine[]): FakeEngine {
     },
     disposed: () => disposed,
   } satisfies FakeEngine
-  created.push(engine)
   return engine
 }
 
@@ -44,11 +43,19 @@ vi.mock('./engine', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./engine')>()
   return {
     ...actual,
-    createEngine: () => fakeEngine(engines as FakeEngine[]),
+    createEngine: () => {
+      const engine = fakeEngine()
+      engines.push(engine)
+      return engine
+    },
   }
 })
 
 describe('useEngine', () => {
+  beforeEach(() => {
+    engines.length = 0
+  })
+
   it('publishes a live engine on window under StrictMode double-mount', async () => {
     const { result } = renderHook(() => useEngine(), { wrapper: StrictMode })
     await act(async () => {
@@ -75,6 +82,29 @@ describe('useEngine', () => {
         'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
       ),
     ).resolves.toBe('e2e4')
+  })
+
+  it('adopts a test engine published on window before the app starts', async () => {
+    // The e2e tests that play both sides (see e2e/highlights.spec.ts)
+    // publish their own engine; the hook must use it instead of starting a
+    // real Stockfish worker over it.
+    const adopted = fakeEngine()
+    window_.pawnstormEngine = adopted
+
+    const { result, unmount } = renderHook(() => useEngine())
+    await act(async () => {
+      await result.current?.ready
+    })
+
+    // The hook adopted the published engine instead of building another:
+    // the factory was never reached.
+    expect(engines).toHaveLength(0)
+
+    unmount()
+    // The hook removes its window entry but leaves the engine itself
+    // alone; the test owns it.
+    expect(window_.pawnstormEngine).toBeUndefined()
+    expect(adopted.disposed()).toBe(false)
   })
 
   it('disposes the engine and removes the window hook on unmount', async () => {
