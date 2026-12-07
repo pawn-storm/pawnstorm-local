@@ -11,10 +11,12 @@ function pieceOn(container: HTMLElement, square: string): string | null {
   )
 }
 
-/** Clicks a square and lets React's state updates settle. */
+/** Presses and clicks a square, as a real pointer click does. */
 function clickSquare(container: HTMLElement, square: string) {
+  const target = container.querySelector(`[data-square="${square}"]`)!
   act(() => {
-    fireEvent.click(container.querySelector(`[data-square="${square}"]`)!)
+    fireEvent.mouseDown(target)
+    fireEvent.click(target)
   })
 }
 

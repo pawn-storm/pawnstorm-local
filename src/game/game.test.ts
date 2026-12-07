@@ -93,4 +93,54 @@ describe('Game', () => {
     // The captured pawn on f5 is gone; white's pawn landed on f6.
     expect(game.fen).toContain('5P2')
   })
+
+  it('reports no last move before anything has been played', () => {
+    const game = new Game()
+    expect(game.lastMove).toBeNull()
+  })
+
+  it('reports the squares of the most recent move', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    expect(game.lastMove).toEqual({ from: 'e2', to: 'e4' })
+    game.move('e7', 'e5')
+    expect(game.lastMove).toEqual({ from: 'e7', to: 'e5' })
+  })
+
+  it('reports no check in the starting position', () => {
+    const game = new Game()
+    expect(game.checkedKingSquare).toBeNull()
+  })
+
+  it('names the checked king square when the king is in check', () => {
+    // 1.e4 f5 2.Qh5 puts black's king on e8 in check.
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('f7', 'f5')
+    game.move('d1', 'h5')
+    expect(game.checkedKingSquare).toBe('e8')
+  })
+
+  it('clears the checked king once the check is blocked', () => {
+    // The check from Qh5 runs h5-g6-f7-e8; ...g6 blocks it, so the
+    // king stops being in check.
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('f7', 'f5')
+    game.move('d1', 'h5')
+    expect(game.checkedKingSquare).toBe('e8')
+    game.move('g7', 'g6')
+    expect(game.checkedKingSquare).toBeNull()
+  })
+
+  it('names the checked king of whichever side is in check', () => {
+    // 1.f3 e5 2.g4 Qh4# — after black's mate it is white to move
+    // and white's king on e1 is the one in check.
+    const game = new Game()
+    game.move('f2', 'f3')
+    game.move('e7', 'e5')
+    game.move('g2', 'g4')
+    game.move('d8', 'h4')
+    expect(game.checkedKingSquare).toBe('e1')
+  })
 })

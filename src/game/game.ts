@@ -14,6 +14,29 @@ export class Game {
     return this.chess.fen()
   }
 
+  /** The squares of the most recent move, or null before any move. */
+  get lastMove(): { from: Square; to: Square } | null {
+    const history = this.chess.history({ verbose: true })
+    const last = history.at(-1)
+    return last ? { from: last.from, to: last.to } : null
+  }
+
+  /** The square of the king that is in check, or null when not in check. */
+  get checkedKingSquare(): Square | null {
+    if (!this.chess.inCheck()) return null
+    // The king in check is the king of the side to move.
+    const turn = this.chess.turn()
+    for (const file of 'abcdefgh'.split('')) {
+      for (const rank of '12345678') {
+        const square = `${file}${rank}` as Square
+        const piece = this.chess.get(square)
+        if (piece?.type === 'k' && piece.color === turn) return square
+      }
+    }
+    // Unreachable: a legal position always holds the checking side's king.
+    return null
+  }
+
   /** The current position, in the shape React needs for re-rendering. */
   getSnapshot = (): string => this.fen
 
