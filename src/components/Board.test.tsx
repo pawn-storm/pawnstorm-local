@@ -109,3 +109,25 @@ describe('Board', () => {
     expect(pieceOn(container, 'g1')).toBe('wN')
   })
 })
+
+describe('Board notation', () => {
+  it('paints the coordinate labels with high contrast on their square', () => {
+    const game = new Game()
+    const { container } = render(<Board game={game} />)
+
+    const styleOf = (element: Element | null) =>
+      element instanceof HTMLElement ? element.style : null
+
+    // a1 is a dark square: its labels use a dark colour that keeps the
+    // 4.5:1 contrast the story asks for.
+    const a1 = container.querySelector<HTMLElement>('[data-square="a1"]')!
+    expect(a1.style.backgroundColor).toBe('rgb(181, 136, 99)')
+    expect(styleOf(a1.querySelector('span'))?.color).toBe('rgb(20, 24, 15)')
+
+    // h1 is a light square: its labels use the other dark colour that
+    // reaches the same contrast on the light background.
+    const h1 = container.querySelector<HTMLElement>('[data-square="h1"]')!
+    expect(h1.style.backgroundColor).toBe('rgb(240, 217, 181)')
+    expect(styleOf(h1.querySelector('span'))?.color).toBe('rgb(47, 58, 40)')
+  })
+})

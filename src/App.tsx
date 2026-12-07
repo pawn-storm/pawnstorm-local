@@ -3,6 +3,8 @@ import { Board } from './components/Board'
 import { useEngine } from './engine'
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
+import { toggleLabel } from './theme/theme'
+import { useTheme } from './theme/use-theme'
 
 export default function App() {
   const [game] = useState(() => new Game())
@@ -11,6 +13,7 @@ export default function App() {
   // renders means "not created yet" or "being replaced"; both show "loading".
   const engine = useEngine()
   const [status, setStatus] = useState<EngineStatus>('loading')
+  const { theme, toggleTheme } = useTheme()
 
   useEffect(() => {
     if (engine === null) return
@@ -20,10 +23,21 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Pawnstorm</h1>
-        <p className="tagline">
-          Play chess against an engine, right in your browser.
-        </p>
+        <div className="app-title">
+          <h1>Pawnstorm</h1>
+          <p className="tagline">
+            Play chess against an engine, right in your browser.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="theme-toggle"
+          data-testid="theme-toggle"
+          aria-label={toggleLabel(theme)}
+          onClick={toggleTheme}
+        >
+          {toggleLabel(theme)}
+        </button>
       </header>
       <main className="app-main">
         <Board game={game} />
