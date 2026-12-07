@@ -9,6 +9,23 @@
       content="Play chess against the Stockfish engine in your browser."
     />
     <title>Pawnstorm</title>
+    <script>
+      // Set the theme before the stylesheet paints, so the first frame
+      // matches the saved choice even when it differs from the system
+      // preference. Without a saved choice the stylesheet's own
+      // prefers-color-scheme block takes over.
+      ;(function () {
+        try {
+          var saved = localStorage.getItem('pawnstorm-theme')
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.setAttribute('data-theme', saved)
+          }
+        } catch (e) {
+          // Storage is unavailable; the stylesheet falls back to the
+          // system preference.
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

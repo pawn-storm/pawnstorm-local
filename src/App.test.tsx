@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import packageJson from '../package.json'
 import App from './App'
 
@@ -34,6 +35,24 @@ function engineReady() {
   })
 }
 
+/**
+ * jsdom has no matchMedia; the tests that touch the theme supply the
+ * system preference they need.
+ */
+function systemThemeIsDark(matches: boolean) {
+  vi.stubGlobal('matchMedia', () => ({
+    matches,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+}
+
+afterEach(() => {
+  localStorage.clear()
+  vi.unstubAllGlobals()
+  document.documentElement.removeAttribute('data-theme')
+})
+
 describe('App', () => {
   it('shows the title and a board in the starting position', () => {
     engineReady()
@@ -59,5 +78,52 @@ describe('App', () => {
     expect(screen.getByTestId('engine-status')).toHaveTextContent(
       'Engine ready',
     )
+  })
+})
+
+describe('theme toggle', () => {
+  it('follows the system dark preference and names what it switches to', () => {
+    engineReady()
+    systemThemeIsDark(true)
+    render(<App />)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(
+      screen.getByRole('button', { name: 'Switch to light theme' }),
+    ).toBeInTheDocument()
+  })
+
+  it('follows the system light preference', () => {
+    engineReady()
+    systemThemeIsDark(false)
+    render(<App />)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    expect(
+      screen.getByRole('button', { name: 'Switch to dark theme' }),
+    ).toBeInTheDocument()
+  })
+
+  it('switches to the other theme and saves the choice', async () => {
+    engineReady()
+    systemThemeIsDark(false)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByTestId('theme-toggle'))
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(
+      screen.getByRole('button', { name: 'Switch to light theme' }),
+    ).toBeInTheDocument()
+    expect(localStorage.getItem('pawnstorm-theme')).toBe('dark')
+  })
+
+  it('starts from the saved choice even when it differs from the system', () => {
+    engineReady()
+    systemThemeIsDark(true)
+    localStorage.setItem('pawnstorm-theme', 'light')
+    render(<App />)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    expect(
+      screen.getByRole('button', { name: 'Switch to dark theme' }),
+    ).toBeInTheDocument()
   })
 })
