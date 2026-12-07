@@ -40,7 +40,7 @@ export default function App() {
         </button>
       </header>
       <main className="app-main">
-        <Board game={game} />
+        <Board game={game} engine={engine ?? undefined} />
       </main>
       <footer className="app-footer">
         <span data-testid="engine-status">
@@ -50,7 +50,12 @@ export default function App() {
               ? 'Engine unavailable'
               : 'Engine loading'}
         </span>{' '}
-        ·{' '}
+        {status !== 'unavailable' && '· '}
+        {status === 'unavailable' && (
+          <span data-testid="engine-message">
+            Engine cannot reply; your move is still played.{' '}
+          </span>
+        )}
         <a href="https://github.com/pawn-storm/pawnstorm-local">
           Source on GitHub
         </a>{' '}

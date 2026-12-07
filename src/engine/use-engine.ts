@@ -15,23 +15,35 @@ import type { ChessEngine } from './engine'
  * Playwright can ask for a best move from a test and watch the footer
  * status, which the acceptance criteria are written around; it is otherwise
  * internal.
+ *
+ * A test can publish its own engine on `window.pawnstormEngine` before the
+ * app starts; the hook then adopts it instead of starting a real Stockfish
+ * worker. That is how the end-to-end tests reach positions where both sides
+ * move without waiting for the real engine (see e2e/highlights.spec.ts).
  */
 export function useEngine(): ChessEngine | null {
   const [engine, setEngine] = useState<ChessEngine | null>(null)
 
   useEffect(() => {
-    const engine = createEngine()
+    const hook = window as unknown as { pawnstormEngine?: ChessEngine }
+    // A test may publish its engine first: adopt it rather than start a
+    // real one. Nothing disposes an adopted engine — it was created by the
+    // test, and the test owns its lifetime; the hook only removes its own
+    // window entry on unmount.
+    const published = hook.pawnstormEngine
+    const engine = published ?? createEngine()
+    if (published === undefined) {
+      hook.pawnstormEngine = engine
+      // Nothing in the app awaits `ready`; a failed load is reported
+      // through the status stream. The no-op catch stops the rejection
+      // from surfacing as an uncaught promise rejection; `bestMove` still
+      // awaits `ready`.
+      engine.ready.catch(() => undefined)
+    }
     setEngine(engine)
-    ;(window as unknown as { pawnstormEngine?: ChessEngine }).pawnstormEngine =
-      engine
-    // Nothing in the app awaits `ready`; a failed load is reported through
-    // the status stream. The no-op catch stops the rejection from surfacing
-    // as an uncaught promise rejection; `bestMove` still awaits `ready`.
-    engine.ready.catch(() => undefined)
     return () => {
-      engine.dispose()
-      delete (window as unknown as { pawnstormEngine?: ChessEngine })
-        .pawnstormEngine
+      if (published === undefined) engine.dispose()
+      delete hook.pawnstormEngine
     }
   }, [])
 

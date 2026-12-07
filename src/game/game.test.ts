@@ -42,6 +42,15 @@ describe('Game', () => {
     expect(game.move('e7', 'e5')).toBe(true)
   })
 
+  it('reports whose turn it is', () => {
+    const game = new Game()
+    expect(game.turn).toBe('white')
+    game.move('e2', 'e4')
+    expect(game.turn).toBe('black')
+    game.move('e7', 'e5')
+    expect(game.turn).toBe('white')
+  })
+
   it('allows castling once the squares are free', () => {
     // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 then white castles kingside.
     const game = new Game()
