@@ -116,7 +116,156 @@ describe('Game', () => {
     game.move('e7', 'e5')
     expect(game.lastMove).toEqual({ from: 'e7', to: 'e5' })
   })
+})
 
+describe('Game history', () => {
+  it('reports no moves before the game starts', () => {
+    const game = new Game()
+    expect(game.history).toEqual([])
+    expect(game.moveCount).toBe(0)
+  })
+
+  it('lists every move in order with its SAN', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.move('g1', 'f3')
+    expect(game.history.map((move) => move.san)).toEqual(['e4', 'e5', 'Nf3'])
+    expect(game.moveCount).toBe(3)
+  })
+
+  it('marks a check and a mate in the SAN', () => {
+    // Scholar's mate: 1.e4 e5 2.Qh5 Nc6 3.Bc4 Nf6? 4.Qxf7#. Qh5 itself
+    // is not a check; the check and the mate carry the signs.
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.move('d1', 'h5')
+    game.move('b8', 'c6')
+    game.move('f1', 'c4')
+    game.move('g8', 'f6')
+    expect(game.history.map((move) => move.san)).toEqual([
+      'e4',
+      'e5',
+      'Qh5',
+      'Nc6',
+      'Bc4',
+      'Nf6',
+    ])
+    expect(game.move('h5', 'f7')).toBe(true)
+    expect(game.history.at(-1)?.san).toBe('Qxf7#')
+  })
+
+  it('starts at the live position', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    expect(game.viewedIndex).toBe(1)
+    expect(game.atLivePosition).toBe(true)
+    expect(game.reviewing).toBe(false)
+  })
+
+  it('shows the position after the move selected', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    const live = game.fen
+    expect(game.showMove(1)).toBe(true)
+    expect(game.reviewing).toBe(true)
+    expect(game.viewedIndex).toBe(1)
+    expect(game.fen).toContain('4P3')
+    // Back at the live position the FEN is the one the game was played in.
+    expect(game.showMove(2)).toBe(true)
+    expect(game.fen).toBe(live)
+    expect(game.atLivePosition).toBe(true)
+  })
+
+  it('shows the start when the first move is selected', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    expect(game.showMove(0)).toBe(true)
+    expect(game.fen).toContain('rnbqkbnr/pppppppp')
+    expect(game.lastMove).toBeNull()
+  })
+
+  it('reports the squares of the move being shown, not the last played', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.showMove(1)
+    expect(game.lastMove).toEqual({ from: 'e2', to: 'e4' })
+  })
+
+  it('refuses an unknown move index and changes nothing', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    const before = game.fen
+    const listener = vi.fn()
+    game.subscribe(listener)
+    expect(game.showMove(-1)).toBe(false)
+    expect(game.showMove(3)).toBe(false)
+    expect(game.fen).toBe(before)
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('refuses to move a piece while an earlier position is shown', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.showMove(1)
+    const before = game.fen
+    // e2 is empty in the position after e4; even a legal-looking move
+    // from a square the shown position holds is refused, because no
+    // piece can be moved while an earlier position is shown.
+    expect(game.move('g1', 'f3')).toBe(false)
+    expect(game.legalTargets('g1')).toEqual([])
+    expect(game.fen).toBe(before)
+  })
+
+  it('lets the game go on after returning to the live position', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.showMove(1)
+    expect(game.showLivePosition()).toBe(true)
+    expect(game.atLivePosition).toBe(true)
+    // Returning again changes nothing and notifies no one.
+    const listener = vi.fn()
+    game.subscribe(listener)
+    expect(game.showLivePosition()).toBe(false)
+    expect(listener).not.toHaveBeenCalled()
+    // Play continues in the live position.
+    expect(game.move('g1', 'f3')).toBe(true)
+    expect(game.history.map((move) => move.san)).toEqual(['e4', 'e5', 'Nf3'])
+  })
+
+  it('notifies subscribers when the shown position changes', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    const listener = vi.fn()
+    game.subscribe(listener)
+    expect(game.showMove(1)).toBe(true)
+    expect(listener).toHaveBeenCalled()
+  })
+
+  it('keeps the moves and the position after stepping back and on', () => {
+    // Stepping back through the game and forward again must leave the
+    // live game untouched: the history is the game, not the view.
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.move('g1', 'f3')
+    const live = game.fen
+    game.showMove(0)
+    game.showMove(1)
+    game.showMove(2)
+    game.showMove(3)
+    expect(game.fen).toBe(live)
+    expect(game.moveCount).toBe(3)
+  })
+})
+
+describe('Game checks', () => {
   it('reports no check in the starting position', () => {
     const game = new Game()
     expect(game.checkedKingSquare).toBeNull()

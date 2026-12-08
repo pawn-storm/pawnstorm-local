@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Board } from './components/Board'
+import { MoveList } from './components/MoveList'
 import { useEngine } from './engine'
 import {
   DEFAULT_STRENGTH_LEVEL,
@@ -89,7 +90,10 @@ export default function App() {
         </button>
       </header>
       <main className="app-main">
-        <Board game={game} engine={engine ?? undefined} />
+        <div className="game-area">
+          <Board game={game} engine={engine ?? undefined} />
+          <MoveList game={game} />
+        </div>
         {start.message !== undefined && (
           <p className="fen-message" data-testid="fen-message" role="status">
             {start.message}
