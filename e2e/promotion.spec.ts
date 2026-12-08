@@ -83,9 +83,12 @@ test('choosing a piece promotes the pawn on the promotion square', async ({
   await page.locator('[data-square="e8"]').click()
 
   // The knight is chosen: the pawn became a knight on e8 and the turn
-  // passed to black; the picker is gone.
+  // passed to black; the picker is gone. The knight-and-kings position is
+  // a dead one, so the result dialog is up naming the draw instead.
   await page.getByRole('button', { name: 'Promote to knight' }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(
+    page.getByRole('dialog', { name: 'Choose a piece' }),
+  ).toHaveCount(0)
   expect(await pieceOn(page, 'e8')).toBe('wN')
   expect(await pieceOn(page, 'e7')).toBe('')
 

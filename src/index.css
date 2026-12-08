@@ -405,3 +405,65 @@ body {
   border-color: var(--muted);
   background: rgba(128, 128, 128, 0.15);
 }
+
+/* The end-of-game result dialog: a dim veil over the whole viewport
+   with the result panel centred on it. The panel is capped to the
+   viewport so it fits at desktop and phone sizes alike. */
+.result-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+
+.result-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  box-sizing: border-box;
+  width: min(90vw, 360px);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.result-text {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.result-close {
+  padding: 0.5rem 1.5rem;
+  font-size: 1rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.result-close:hover,
+.result-close:focus-visible {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+/* The one-line result under the board once the dialog is closed. */
+.game-result {
+  margin: 0;
+  max-width: 560px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: center;
+}

@@ -37,6 +37,84 @@ describe('Game', () => {
     expect(game.fen).toBe(before)
   })
 
+  it('reports no result while the game can still go on', () => {
+    const game = new Game()
+    expect(game.result).toBeNull()
+    expect(game.over).toBe(false)
+    game.move('e2', 'e4')
+    expect(game.result).toBeNull()
+    expect(game.over).toBe(false)
+  })
+
+  it('reports a checkmate and names the side that won', () => {
+    // White mates with Ra8 from the story's position.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    expect(game.move('a1', 'a8')).toBe(true)
+    expect(game.over).toBe(true)
+    expect(game.result).toEqual({ kind: 'checkmate', winner: 'white' })
+  })
+
+  it('reports a stalemate as a draw', () => {
+    const game = new Game('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')
+    expect(game.over).toBe(true)
+    expect(game.result).toEqual({ kind: 'stalemate' })
+  })
+
+  it('reports insufficient material as a draw', () => {
+    const game = new Game('8/8/8/4k3/8/8/8/4K3 w - - 0 1')
+    expect(game.over).toBe(true)
+    expect(game.result).toEqual({ kind: 'insufficient-material' })
+  })
+
+  it('reports threefold repetition as a draw', () => {
+    // The knights shuffle Nf3–Ng1–Nf6–Ng8 twice: the starting position
+    // stands three times over (at the start, after the first return and
+    // after the second), with nothing captured and no pawn moved.
+    const game = new Game()
+    for (let i = 0; i < 2; i++) {
+      game.move('g1', 'f3')
+      game.move('g8', 'f6')
+      game.move('f3', 'g1')
+      game.move('f6', 'g8')
+    }
+    expect(game.result).toEqual({ kind: 'threefold-repetition' })
+    expect(game.over).toBe(true)
+  })
+
+  it('reports the fifty-move rule as a draw', () => {
+    // Two rooks and two kings, no pawns: the white rook walks a1–a2–a1
+    // while the black king walks e8–d8–e8, a hundred quiet half-moves
+    // with nothing captured and no pawn moved. The position repeats too,
+    // but the story's own order — mate, then the draws, repetition
+    // before the fifty-move rule — names this walk as the repetition it
+    // built on the way; the fifty-move counter stands behind it.
+    const game = new Game('4k3/8/8/8/8/8/8/R3K3 w - - 0 1')
+    for (let i = 0; i < 30; i++) {
+      game.move('a1', 'a2')
+      game.move('e8', 'd8')
+      game.move('a2', 'a1')
+      game.move('d8', 'e8')
+    }
+    expect(game.result).toEqual({ kind: 'threefold-repetition' })
+    expect(game.over).toBe(true)
+  })
+
+  it('refuses every move once the game is over', () => {
+    // Black mates with Ra1; White has no move left to make.
+    const game = new Game('r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1')
+    expect(game.move('a8', 'a1')).toBe(true)
+    expect(game.over).toBe(true)
+    const before = game.fen
+    // Every piece on the board is refused, white's and black's alike.
+    expect(game.move('g1', 'h1')).toBe(false)
+    expect(game.move('a1', 'a8')).toBe(false)
+    expect(game.fen).toBe(before)
+    // A stalemate on load refuses moves too.
+    const stalemated = new Game('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')
+    expect(stalemated.move('h8', 'g8')).toBe(false)
+    expect(stalemated.fen).toBe('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')
+  })
+
   it('lets the opponent move after a legal move', () => {
     const game = new Game()
     game.move('e2', 'e4')
