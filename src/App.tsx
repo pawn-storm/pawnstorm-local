@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
 import { MoveList } from './components/MoveList'
 import { useEngine } from './engine'
@@ -33,6 +33,14 @@ export default function App() {
   // re-render never revisits the address.
   const [start] = useState(linkPosition)
   const [game] = useState(() => new Game(start.fen))
+  // Bumped each time a new game starts, so the board's pending engine
+  // reply can tell the game the player left from the one below.
+  const [gameId, setGameId] = useState(0)
+  // The number of moves played, read through the game's subscription so
+  // the Take back control re-renders in step with the board.
+  const moveCount = useSyncExternalStore(game.subscribe, () =>
+    String(game.moveCount),
+  )
   // The engine must not hold the page up: the board renders first, and the
   // hook hands out the engine once its effect has created it. `null` between
   // renders means "not created yet" or "being replaced"; both show "loading".
@@ -91,7 +99,12 @@ export default function App() {
       </header>
       <main className="app-main">
         <div className="game-area">
-          <Board game={game} engine={engine ?? undefined} />
+          <Board
+            game={game}
+            engine={engine ?? undefined}
+            gameId={gameId}
+            onNewGame={() => setGameId((id) => id + 1)}
+          />
           <MoveList game={game} />
         </div>
         {start.message !== undefined && (
@@ -100,6 +113,26 @@ export default function App() {
           </p>
         )}
       </main>
+      <div className="game-controls">
+        <button
+          type="button"
+          data-testid="new-game-button"
+          onClick={() => {
+            game.newGame()
+            setGameId((id) => id + 1)
+          }}
+        >
+          New game
+        </button>
+        <button
+          type="button"
+          data-testid="take-back-button"
+          disabled={moveCount === '0'}
+          onClick={() => game.takeBack()}
+        >
+          Take back
+        </button>
+      </div>
       <div className="strength-bar">
         <label className="strength-control">
           <span className="strength-label">Engine strength</span>

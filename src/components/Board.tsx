@@ -31,9 +31,26 @@ export type BoardProps = {
    * Without one the board never replies to a move.
    */
   engine?: ChessEngine
+  /**
+   * Bumped by the page each time a new game starts, so a move or a
+   * pending engine reply from the game that was just left can never land
+   * on the board below.
+   */
+  gameId?: number
+  /**
+   * Called after a New game started from the result dialog, so the page
+   * can bump its own record of which game is being played.
+   */
+  onNewGame?: () => void
 }
 
-export function Board({ game, orientation = 'white', engine }: BoardProps) {
+export function Board({
+  game,
+  orientation = 'white',
+  engine,
+  gameId = 0,
+  onNewGame,
+}: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
   /**
    * The promotion waiting for a piece choice: the squares of the pawn's
@@ -66,6 +83,13 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
   // Game: a move can land after the render (a queued click), and the
   // effect must then ask about the position the click produced, not an
   // older one or the game's end state.
+  //
+  // Every search is tagged with the game it was asked for (the gameId
+  // prop bumps on every New game) and the position it was asked about.
+  // When the reply arrives the tag is read back: a New game or a take
+  // back that landed while the engine searched left a game or a position
+  // the reply no longer belongs to, and the reply is discarded without
+  // ever reaching the board or the move list.
   useEffect(() => {
     if (engine === undefined || game.turn !== 'black') return
     // The engine is asked only about the live position: while the player
@@ -75,10 +99,17 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
     // that ended it needs no reply.
     if (game.over) return
     let cancelled = false
+    const tag = `${gameId}:${fen}`
     const reply = async (): Promise<void> => {
       try {
         const move = await engine.bestMove(fen)
-        if (cancelled || move === null || game.turn !== 'black') return
+        if (
+          cancelled ||
+          move === null ||
+          game.turn !== 'black' ||
+          `${gameId}:${game.getSnapshot()}` !== tag
+        )
+          return
         // The move is applied only when it is still Black's turn: a fast
         // remount or a finished game must not get a stale reply. The
         // UCI move can carry a promotion letter (e7e8q); Game.move reads
@@ -94,7 +125,7 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
     return () => {
       cancelled = true
     }
-  }, [engine, fen, game])
+  }, [engine, fen, game, gameId])
 
   // The effect and the event handlers below consult the turn through the
   // Game itself, never a captured value: a queued click must be refused at
@@ -374,7 +405,21 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
         />
       )}
       {resultLine !== null && resultOpen && (
-        <ResultDialog text={resultLine} onClose={() => setResultOpen(false)} />
+        <ResultDialog
+          text={resultLine}
+          onClose={() => setResultOpen(false)}
+          onNewGame={() => {
+            // The dialog's New game discards the finished game (the
+            // page bumps its gameId, so a pending engine reply from
+            // this game is discarded with it), clears the selection
+            // and closes this dialog with it.
+            game.newGame()
+            onNewGame?.()
+            setSelected(null)
+            setPromotion(null)
+            setResultOpen(false)
+          }}
+        />
       )}
       {resultLine !== null && (
         <p className="game-result" data-testid="game-result" role="status">

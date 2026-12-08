@@ -265,6 +265,39 @@ export class Game {
   }
 
   /**
+   * Puts the position back to a game to be played, starting from
+   * `fen`: the normal opening position unless one is given. Every move
+   * played and every step-back review is discarded, the game is open
+   * again — a new game discards a finished one, a mate and a draw
+   * included — and a listener is notified. Pressing New game on a game
+   * that is already the untouched opening changes nothing and notifies
+   * no one.
+   */
+  newGame(fen?: string): void {
+    const fresh = new Chess(fen)
+    if (fresh.fen() === this.live.fen() && this.viewIndex === null) return
+    this.live = fresh
+    this.viewIndex = null
+    this.notify()
+  }
+
+  /**
+   * Undoes one move of the live game and returns to the live position.
+   * Returns whether a move was undone; with no move played there is
+   * nothing to undo and nothing changes. An ended game is open again:
+   * a take back after the mate leaves the position before it playable.
+   */
+  takeBack(): boolean {
+    if (this.live.history().length === 0) return false
+    this.live.undo()
+    // The take back lands on the live position: a review of the earlier
+    // game is discarded with it.
+    this.viewIndex = null
+    this.notify()
+    return true
+  }
+
+  /**
    * Shows the position after `count` moves; `count` reaching the number
    * played returns to the live position. A negative index or one past the
    * last move changes nothing. Returns whether a listener was notified.
