@@ -65,6 +65,20 @@ body {
   .tagline {
     display: none;
   }
+
+  /* The strength control shrinks to a single line of small controls. */
+  .strength-bar {
+    font-size: 0.75rem;
+  }
+
+  .strength-control {
+    font-size: 0.75rem;
+    gap: 0.25rem;
+  }
+
+  .strength-control select {
+    padding: 0.125rem 0.25rem;
+  }
 }
 
 /* The header is a three-column grid: title in the middle, toggle on the
@@ -98,14 +112,44 @@ body {
   justify-content: center;
 }
 
+/* The engine strength control sits between the board and the footer,
+   centred, and stays a comfortable tap target on a phone. */
+.strength-bar {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.strength-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.strength-control select {
+  font: inherit;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.375rem;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.strength-control select:hover {
+  border-color: var(--ink);
+}
+
 .board {
   /* Square, capped at 560px, and limited by the viewport width. On short
-     viewports also limited by the height left below the header (105px of
-     compacted page chrome once the media query above applies). */
+     viewports also limited by the height left below the header and above
+     the footer (page chrome plus the engine strength control). */
   width: min(100%, 560px);
 
   @media (max-height: 500px) {
-    width: min(100%, 560px, calc(100dvh - 105px));
+    width: min(100%, 560px, calc(100dvh - 137px));
   }
 }
 
@@ -113,6 +157,12 @@ body {
   margin-top: auto;
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+/* The engine level sits inside the status element so the status reads
+   "Engine ready · level 3" as one piece of text. */
+.engine-level {
+  font-weight: 400;
 }
 
 .app-footer a {

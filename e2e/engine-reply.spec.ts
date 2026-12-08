@@ -23,9 +23,10 @@ test('the engine replies to a player move within 5 seconds', async ({
 }) => {
   // Test mode keeps the engine's answer repeatable and quick.
   await page.goto('./?engine=test')
-  await expect(page.getByTestId('engine-status')).toHaveText('Engine ready', {
-    timeout: 20_000,
-  })
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 20_000 },
+  )
 
   // The player plays 1.e4 and times the reply.
   const start = Date.now()
@@ -40,9 +41,10 @@ test('the engine replies to a player move within 5 seconds', async ({
 
 test('the player cannot move a Black piece', async ({ page }) => {
   await page.goto('./?engine=test')
-  await expect(page.getByTestId('engine-status')).toHaveText('Engine ready', {
-    timeout: 20_000,
-  })
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 20_000 },
+  )
 
   // Wait for the engine's reply to 1.e4 to settle: a Black pawn has
   // left the e7 square.

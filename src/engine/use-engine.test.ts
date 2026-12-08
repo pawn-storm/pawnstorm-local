@@ -25,6 +25,7 @@ function fakeEngine(): FakeEngine {
   const engine = {
     ready: Promise.resolve(),
     bestMove: async () => 'e2e4',
+    setStrengthLevel: () => {},
     onStatusChange: (listener) => {
       listener('ready')
       return () => {}

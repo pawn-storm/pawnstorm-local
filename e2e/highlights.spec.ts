@@ -68,14 +68,20 @@ async function loadBoardWithScriptedEngine(page: Page, replies: string[]) {
         listener('ready')
         return () => {}
       },
+      // The app pushes the strength level through this; the scripted
+      // engine ignores it, its answers are fixed.
+      setStrengthLevel: () => {},
       dispose: () => {},
     }
     hook.pawnstormScripted = scripted
   }, replies)
   await page.goto('./')
-  await expect(page.getByTestId('engine-status')).toHaveText('Engine ready', {
-    timeout: 15_000,
-  })
+  // The footer carries the strength level next to the status (PSL-17);
+  // the scripted engine reports ready at once.
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 15_000 },
+  )
 }
 
 /**

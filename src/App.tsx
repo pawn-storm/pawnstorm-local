@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Board } from './components/Board'
 import { useEngine } from './engine'
+import {
+  DEFAULT_STRENGTH_LEVEL,
+  STRENGTH_LEVELS,
+  strengthLabel,
+} from './engine'
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
 import { toggleLabel } from './theme/theme'
@@ -13,12 +18,19 @@ export default function App() {
   // renders means "not created yet" or "being replaced"; both show "loading".
   const engine = useEngine()
   const [status, setStatus] = useState<EngineStatus>('loading')
+  // The strength the engine plays at; the engine applies a new level from
+  // its next search, so a running search keeps the level it started with.
+  const [level, setLevel] = useState(DEFAULT_STRENGTH_LEVEL)
   const { theme, toggleTheme } = useTheme()
 
   useEffect(() => {
     if (engine === null) return
     return engine.onStatusChange(setStatus)
   }, [engine])
+
+  useEffect(() => {
+    engine?.setStrengthLevel(level)
+  }, [engine, level])
 
   return (
     <div className="app">
@@ -42,6 +54,22 @@ export default function App() {
       <main className="app-main">
         <Board game={game} engine={engine ?? undefined} />
       </main>
+      <div className="strength-bar">
+        <label className="strength-control">
+          <span className="strength-label">Engine strength</span>
+          <select
+            data-testid="strength-select"
+            value={level}
+            onChange={(event) => setLevel(Number(event.target.value))}
+          >
+            {STRENGTH_LEVELS.map((entry) => (
+              <option key={entry.level} value={entry.level}>
+                {strengthLabel(entry.level)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <footer className="app-footer">
         <span data-testid="engine-status">
           {status === 'ready'
@@ -49,6 +77,9 @@ export default function App() {
             : status === 'unavailable'
               ? 'Engine unavailable'
               : 'Engine loading'}
+          {status !== 'unavailable' && (
+            <span className="engine-level"> · level {level}</span>
+          )}
         </span>{' '}
         {status !== 'unavailable' && '· '}
         {status === 'unavailable' && (
