@@ -8,6 +8,7 @@ import {
 } from './engine'
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
+import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
 
@@ -22,6 +23,14 @@ export default function App() {
   // its next search, so a running search keeps the level it started with.
   const [level, setLevel] = useState(DEFAULT_STRENGTH_LEVEL)
   const { theme, toggleTheme } = useTheme()
+  // The mute state lives in the sound module (it decides what plays);
+  // the button re-renders on its own state and mirrors it here.
+  const [mutedNow, setMutedNow] = useState(isMuted)
+  const toggleMuted = () => {
+    const next = !isMuted()
+    setMuted(next)
+    setMutedNow(next)
+  }
 
   useEffect(() => {
     if (engine === null) return
@@ -35,6 +44,16 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
+        <button
+          type="button"
+          className="header-button mute-toggle"
+          data-testid="mute-toggle"
+          aria-pressed={mutedNow}
+          aria-label={muteToggleLabel(mutedNow)}
+          onClick={toggleMuted}
+        >
+          {muteToggleLabel(mutedNow)}
+        </button>
         <div className="app-title">
           <h1>Pawnstorm</h1>
           <p className="tagline">
@@ -43,7 +62,7 @@ export default function App() {
         </div>
         <button
           type="button"
-          className="theme-toggle"
+          className="header-button"
           data-testid="theme-toggle"
           aria-label={toggleLabel(theme)}
           onClick={toggleTheme}

@@ -66,6 +66,14 @@ body {
     display: none;
   }
 
+  /* The header's buttons shrink with the rest of the chrome so that
+     they stay beside the title on a phone's width without making the
+     header taller than the board's own allowance. */
+  .header-button {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.5rem;
+  }
+
   /* The strength control shrinks to a single line of small controls. */
   .strength-bar {
     font-size: 0.75rem;
@@ -81,8 +89,12 @@ body {
   }
 }
 
-/* The header is a three-column grid: title in the middle, toggle on the
-   right. Title and toggle can never overlap, at any width. */
+/* The header is a three-column grid: title in the middle, the two
+   toggles on the sides. On a wide screen the toggles share the
+   title's row beside it; on a phone's width they take one row above
+   the title, because two buttons and a title do not fit side by
+   side. At every width the buttons stay inside the viewport and
+   never overlap the title. */
 .app-header {
   width: 100%;
   display: grid;
@@ -90,9 +102,32 @@ body {
   align-items: start;
 }
 
+@media (max-width: 600px) {
+  .app-header {
+    grid-template-columns: auto 1fr;
+    row-gap: 0.5rem;
+  }
+}
+
+/* The mute toggle sits in the title's row beside the title on a wide
+   screen, so it never makes the header taller than the title alone
+   and the board's height allowance does not grow with it. */
+.mute-toggle {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+
 .app-title {
   grid-column: 2;
   text-align: center;
+}
+
+@media (max-width: 600px) {
+  .app-title {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .app-header h1 {
@@ -169,10 +204,10 @@ body {
   color: inherit;
 }
 
-.theme-toggle {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: end;
+/* The header's buttons share one look. The theme toggle sits in the
+   right column and the mute toggle in the left, both against the top
+   edge. */
+.header-button {
   font: inherit;
   font-size: 0.875rem;
   padding: 0.375rem 0.75rem;
@@ -183,6 +218,20 @@ body {
   cursor: pointer;
 }
 
-.theme-toggle:hover {
+.header-button:hover {
   border-color: var(--ink);
+}
+
+.theme-toggle {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+@media (max-width: 600px) {
+  .theme-toggle {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
 }

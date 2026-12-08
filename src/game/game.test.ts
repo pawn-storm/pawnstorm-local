@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Game } from './game'
+import { setAudioContextForTests, setMuted } from '../sound/sound'
 
 describe('Game', () => {
   it('offers the legal target squares for a piece in the starting position', () => {
@@ -151,5 +152,101 @@ describe('Game', () => {
     game.move('g2', 'g4')
     game.move('d8', 'h4')
     expect(game.checkedKingSquare).toBe('e1')
+  })
+})
+
+describe('Game sounds', () => {
+  // The sound module plays its sound once it has really started, so
+  // these tests stand in for the browser's AudioContext, which jsdom
+  // does not have; the stamp on <html> is what the tests read.
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-last-sound')
+  })
+
+  function lastSound(): string | null {
+    return document.documentElement.getAttribute('data-last-sound')
+  }
+
+  beforeEach(() => {
+    setAudioContextForTests(function FakeContext() {
+      return {
+        createOscillator: () => ({
+          frequency: {
+            setValueAtTime: () => {},
+            exponentialRampToValueAtTime: () => {},
+          },
+          connect: () => {},
+          start: () => {},
+          stop: () => {},
+        }),
+        createGain: () => ({
+          gain: {
+            setValueAtTime: () => {},
+            exponentialRampToValueAtTime: () => {},
+          },
+          connect: () => {},
+        }),
+        destination: {},
+        currentTime: 0,
+      } as unknown as AudioContext
+    } as unknown as typeof AudioContext)
+  })
+
+  afterEach(() => {
+    setAudioContextForTests(null)
+  })
+
+  it('plays the move sound when a piece moves to an empty square', () => {
+    const game = new Game()
+    expect(lastSound()).toBeNull()
+    expect(game.move('e2', 'e4')).toBe(true)
+    expect(lastSound()).toBe('move')
+  })
+
+  it('plays the capture sound when a move captures a piece', () => {
+    // 1.e4 d5 2.exd5 — the pawn takes the d5 pawn.
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('d7', 'd5')
+    expect(lastSound()).toBe('move')
+    expect(game.move('e4', 'd5')).toBe(true)
+    expect(lastSound()).toBe('capture')
+  })
+
+  it('plays the capture sound for en passant', () => {
+    // 1.e4 d5 2.e5 f5 3.exf6 e.p.
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('d7', 'd5')
+    game.move('e4', 'e5')
+    game.move('f7', 'f5')
+    expect(lastSound()).toBe('move')
+    expect(game.move('e5', 'f6')).toBe(true)
+    expect(lastSound()).toBe('capture')
+  })
+
+  it('plays no sound for a refused move', () => {
+    const game = new Game()
+    expect(game.move('e2', 'e5')).toBe(false)
+    expect(lastSound()).toBeNull()
+  })
+
+  it('plays no sound when the game is loaded', () => {
+    // Constructing the game must not start any audio: sounds belong to
+    // moves, not to the page or the position.
+    const game = new Game()
+    expect(game.fen).toContain('rnbqkbnr')
+    expect(lastSound()).toBeNull()
+  })
+
+  it('plays no sound while the player is muted', () => {
+    setMuted(true)
+    try {
+      const game = new Game()
+      expect(game.move('e2', 'e4')).toBe(true)
+      expect(lastSound()).toBeNull()
+    } finally {
+      setMuted(false)
+    }
   })
 })

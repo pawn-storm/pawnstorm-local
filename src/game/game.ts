@@ -1,4 +1,5 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js'
+import { playSound } from '../sound/sound'
 
 /**
  * The game state: a chess.js position plus which squares the side to move
@@ -75,13 +76,17 @@ export class Game {
    */
   move(from: string, to: string, promotion?: string): boolean {
     if (!this.isLegalMove(from, to)) return false
-    this.chess.move({
+    const move = this.chess.move({
       from: from as Square,
       to: to as Square,
       ...(promotion === undefined || promotion === ''
         ? {}
         : { promotion: promotion as PieceSymbol }),
     })
+    // Every accepted move sounds: a capture when it took a piece (the
+    // en passant flag carries one), a plain move otherwise. An illegal
+    // move never reaches here, so a refused move stays silent.
+    playSound(move.captured !== undefined ? 'capture' : 'move')
     for (const listener of this.listeners) listener()
     return true
   }
