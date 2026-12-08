@@ -289,6 +289,13 @@ body {
 }
 
 .game-controls button {
+  /* The row shares the space the board's allowance leaves below the
+     header and above the footer with the strength control: a tap
+     target of 38px without growing the page taller than the screen.
+     The 38px is the row's own share of the chrome: 38px of buttons
+     plus the gaps and spacing that surround them. */
+  box-sizing: border-box;
+  height: min(38px, calc(100dvh - 175px));
   font: inherit;
   font-size: 0.875rem;
   padding: 0.375rem 1rem;
@@ -340,9 +347,11 @@ body {
 }
 
 .board {
-  /* Square, capped at 560px, and limited by the viewport width. On short
-     viewports also limited by the height left below the header and above
-     the footer (page chrome plus the engine strength control). */
+  /* Square, capped at 560px, and limited by the viewport width. On
+     viewports where the board's width would not be the limit, also
+     limited by the height left below the header and above the footer
+     (page chrome, the New game and Take back controls, and the engine
+     strength control), so the page never grows taller than the screen. */
   width: min(100%, 560px);
 
   @media (max-height: 500px) {

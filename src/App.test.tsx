@@ -472,16 +472,19 @@ describe('new game and take back controls', () => {
     await user.click(container.querySelector('[data-square="e4"]')!)
     await vi.waitFor(() => expect(squaresOf(container, 'bP')).toContain('e5'))
 
-    // The take back undoes the engine's reply, and the engine's pawn
-    // is back on its square while the player's move stays played.
+    // The take back undoes the whole exchange — the engine's reply and
+    // the player's move before it — so the position is the opening
+    // again, the move list is empty and there is nothing left to take
+    // back: Take back goes back to being disabled.
     await user.click(screen.getByTestId('take-back-button'))
     await vi.waitFor(() => {
       expect(squaresOf(container, 'bP')).toContain('e7')
       expect(squaresOf(container, 'bP')).not.toContain('e5')
-      expect(squaresOf(container, 'wP')).toContain('e4')
+      expect(squaresOf(container, 'wP')).toContain('e2')
+      expect(squaresOf(container, 'wP')).not.toContain('e4')
     })
-    expect(screen.getByTestId('take-back-button')).toBeEnabled()
-    expect(screen.getByTestId('move-1')).toBeInTheDocument()
+    expect(screen.getByTestId('take-back-button')).toBeDisabled()
+    expect(screen.queryByTestId('move-1')).toBeNull()
   })
 
   it('returns to the normal start position and clears the move list', async () => {

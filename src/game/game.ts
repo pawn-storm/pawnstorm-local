@@ -282,14 +282,20 @@ export class Game {
   }
 
   /**
-   * Undoes one move of the live game and returns to the live position.
-   * Returns whether a move was undone; with no move played there is
-   * nothing to undo and nothing changes. An ended game is open again:
-   * a take back after the mate leaves the position before it playable.
+   * Undoes the last exchange of the live game — the engine's reply and
+   * the player's move before it — and returns to the live position, so
+   * the player is on the move again. With nothing played there is
+   * nothing to undo and nothing changes; after the mate of an ended
+   * game the position before the player's last move is playable again.
+   * Returns whether a move was undone.
    */
   takeBack(): boolean {
-    if (this.live.history().length === 0) return false
+    const history = this.live.history()
+    if (history.length === 0) return false
     this.live.undo()
+    // The engine's reply before the player's move goes with it: the
+    // player is on the move again, and the game continues from here.
+    if (this.live.history().length > 0) this.live.undo()
     // The take back lands on the live position: a review of the earlier
     // game is discarded with it.
     this.viewIndex = null

@@ -611,20 +611,30 @@ describe('new game', () => {
 })
 
 describe('take back', () => {
-  it('undoes the last move and returns to the live position', () => {
-    // The FEN after 1.e4, built from the position the game itself
-    // played the move into, so the expectation is not a copy of the
+  it('undoes the last exchange: the player move with the reply before it', () => {
+    // The FEN before the player's move, built from the position the game
+    // itself played into, so the expectation is not a copy of the
     // board's notation rules.
     const game = new Game()
+    const beforeWhite = game.fen
     game.move('e2', 'e4')
-    const afterWhite = game.fen
     game.move('e7', 'e5')
     expect(game.takeBack()).toBe(true)
-    expect(game.moveCount).toBe(1)
-    expect(game.fen).toBe(afterWhite)
+    // The engine's reply and the player's move both leave the board:
+    // the player is on the move again, and the start position is back.
+    expect(game.moveCount).toBe(0)
+    expect(game.fen).toBe(beforeWhite)
     expect(game.atLivePosition).toBe(true)
-    // The position before the undone move is playable.
-    expect(game.turn).toBe('black')
+    expect(game.turn).toBe('white')
+    expect(game.history).toEqual([])
+  })
+
+  it('opens a game loaded at a mate with nothing to take back', () => {
+    // The story's mate position: the position the link gave is itself a
+    // mate, so no move was played in it and there is nothing to undo.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    expect(game.takeBack()).toBe(false)
+    expect(game.moveCount).toBe(0)
   })
 
   it('undoes a move twice in a row back to the start', () => {
@@ -666,9 +676,10 @@ describe('take back', () => {
     game.showMove(1)
     game.takeBack()
     // The review is discarded: the take back lands on the live game,
-    // one move before its end.
+    // the engine's reply and the player's move both undone.
     expect(game.atLivePosition).toBe(true)
-    expect(game.moveCount).toBe(1)
+    expect(game.moveCount).toBe(0)
+    expect(game.fen).toBe(START_FEN)
   })
 
   it('notifies subscribers', () => {
