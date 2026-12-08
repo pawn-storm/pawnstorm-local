@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Board } from './Board'
 import { createEngineFrom } from '../engine/engine'
@@ -243,6 +244,76 @@ describe('Board against the engine', () => {
     // moves on and can move again.
     await vi.waitFor(() => expect(game.turn).toBe('black'))
     expect(pieceOn(container, 'e4')).toBe('wP')
+  })
+})
+
+describe('Board promotion', () => {
+  // A White pawn one step from the eighth rank, with both kings on the
+  // board so the position is legal. The FEN link carries the position,
+  // which is how the board is set up for the test.
+  const FEN = 'k7/4P3/8/8/8/8/8/4K3 w - - 0 1'
+
+  it('opens the picker instead of playing the move when a pawn would promote', () => {
+    const game = new Game(FEN)
+    const { container } = render(<Board game={game} />)
+
+    // The pawn is selected and the promotion square clicked.
+    clickSquare(container, 'e7')
+    clickSquare(container, 'e8')
+
+    // The move is not played: the pawn stays on e7 and the picker is up.
+    expect(pieceOn(container, 'e7')).toBe('wP')
+    expect(pieceOn(container, 'e8')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Choose a piece' })).toBeTruthy()
+    expect(game.turn).toBe('white')
+  })
+
+  it('plays the chosen piece when the promotion is chosen', async () => {
+    const game = new Game(FEN)
+    const { container } = render(<Board game={game} />)
+
+    clickSquare(container, 'e7')
+    clickSquare(container, 'e8')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Promote to knight' }))
+    })
+
+    // The pawn became a knight on e8 and the turn passed to black.
+    expect(pieceOn(container, 'e8')).toBe('wN')
+    expect(pieceOn(container, 'e7')).toBeNull()
+    expect(game.turn).toBe('black')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('plays a capture-promotion through the picker', async () => {
+    const game = new Game('k2r4/4P3/8/8/8/8/8/4K3 w - - 0 1')
+    const { container } = render(<Board game={game} />)
+
+    clickSquare(container, 'e7')
+    clickSquare(container, 'd8')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Promote to rook' }))
+    })
+
+    expect(pieceOn(container, 'd8')).toBe('wR')
+    expect(game.turn).toBe('black')
+  })
+
+  it('keeps the pawn put when the picker is cancelled', async () => {
+    const game = new Game(FEN)
+    const { container } = render(<Board game={game} />)
+
+    clickSquare(container, 'e7')
+    clickSquare(container, 'e8')
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    const user = userEvent.setup()
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(pieceOn(container, 'e7')).toBe('wP')
+    expect(pieceOn(container, 'e8')).toBeNull()
+    expect(game.turn).toBe('white')
   })
 })
 

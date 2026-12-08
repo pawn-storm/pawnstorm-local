@@ -138,9 +138,42 @@ export class Game {
     // Only in the live position may a piece move: while an earlier
     // position is shown, no piece can be moved.
     if (this.reviewing) return []
-    return this.live
-      .moves({ square: square as Square, verbose: true })
-      .map((move) => move.to)
+    // A promoting pawn's move is listed once per piece it may become,
+    // so the same square arrives four times; each square is offered
+    // once.
+    const seen = new Set<Square>()
+    const targets: Square[] = []
+    for (const move of this.live.moves({
+      square: square as Square,
+      verbose: true,
+    })) {
+      if (!seen.has(move.to)) {
+        seen.add(move.to)
+        targets.push(move.to)
+      }
+    }
+    return targets
+  }
+
+  /**
+   * The promotion letters (`q`, `r`, `b`, `n`) a move from one square
+   * to another may take, or an empty list when the move promotes
+   * nothing. chess.js lists a promoting pawn move once per piece it may
+   * become, so the destination square alone does not say which move it
+   * is; the board reads this to open its promotion picker.
+   */
+  promotions(from: string, to: string): string[] {
+    if (this.reviewing) return []
+    const seen = new Set<string>()
+    for (const move of this.live.moves({
+      square: from as Square,
+      verbose: true,
+    })) {
+      if (move.to === to && move.promotion !== undefined) {
+        seen.add(move.promotion)
+      }
+    }
+    return [...seen]
   }
 
   /** Whether a move from one square to another is legal for the side to move. */
@@ -157,6 +190,11 @@ export class Game {
   move(from: string, to: string, promotion?: string): boolean {
     if (this.reviewing) return false
     if (!this.isLegalMove(from, to)) return false
+    // A move that promotes needs its letter: chess.js throws on a
+    // promoting move played without one (and the engine's reply path
+    // can carry no letter for a position it cannot promote in), so the
+    // move is refused quietly instead, leaving the position untouched.
+    if (this.promotions(from, to).length > 0 && !promotion) return false
     const move = this.live.move({
       from: from as Square,
       to: to as Square,

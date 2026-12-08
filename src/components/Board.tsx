@@ -2,8 +2,9 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useSyncExternalStore,
+  useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { Chessboard } from 'react-chessboard'
 import type {
@@ -17,6 +18,8 @@ import type { ChessEngine } from '../engine'
 import type { Game } from '../game/game'
 import { squareHighlights } from '../game/highlights'
 import type { SquareHighlights } from '../game/highlights'
+import { PromotionPicker } from './PromotionPicker'
+import type { PromotionLetter } from './PromotionPicker'
 
 export type BoardProps = {
   game: Game
@@ -30,6 +33,17 @@ export type BoardProps = {
 
 export function Board({ game, orientation = 'white', engine }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
+  /**
+   * The promotion waiting for a piece choice: the squares of the pawn's
+   * move and the picker's position in the viewport. While it stands, no
+   * move is played until a piece is chosen.
+   */
+  const [promotion, setPromotion] = useState<{
+    from: string
+    to: string
+    square: { top: number; left: number; size: number }
+  } | null>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
   // The Game is mutable; subscribing through useSyncExternalStore is what
   // makes an accepted move re-render the board with the new position.
   const fen = useSyncExternalStore(game.subscribe, game.getSnapshot)
@@ -85,16 +99,39 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
     [game],
   )
 
-  const move = useCallback(
-    (from: string, to: string) => {
-      // Only the player (White) moves pieces; the engine's move goes
-      // through the same Game.move but not through the board's input.
+  /**
+   * Where the promotion picker opens: over the promotion square, in
+   * viewport pixels, measured from the square's own node so the picker
+   * covers the square it promotes on at any board size.
+   */
+  const measureSquare = useCallback((square: string) => {
+    const node = boardRef.current?.querySelector(`[data-square="${square}"]`)
+    if (node == null) return null
+    const box = node.getBoundingClientRect()
+    return { top: box.top, left: box.left, size: box.width }
+  }, [])
+
+  /**
+   * Offers the move to the picker when it would promote, and plays it
+   * otherwise. Returns whether the move was played; a promotion is not
+   * played here — choosing a piece in the picker plays it.
+   */
+  const offerOrMove = useCallback(
+    (from: string, to: string): boolean => {
       if (game.turn !== 'white') return false
+      const pieces = game.promotions(from, to)
+      if (pieces.length > 0) {
+        const square = measureSquare(to)
+        if (square === null) return false
+        setPromotion({ from, to, square })
+        setSelected(null)
+        return false
+      }
       const moved = game.move(from, to)
       setSelected(null)
       return moved
     },
-    [game],
+    [game, measureSquare],
   )
 
   const handlePieceDragBegin = useCallback(
@@ -114,7 +151,7 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
   // move; pressing anywhere else clears the selection.
   const handleSquareMouseDown = useCallback(
     ({ square, piece }: SquareHandlerArgs) => {
-      if (thinking) return
+      if (thinking || promotion !== null) return
       if (selected !== null && game.isLegalMove(selected, square)) return
       if (piece === null) {
         setSelected(null)
@@ -128,12 +165,12 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
             : null,
       )
     },
-    [game, selected, thinking],
+    [game, promotion, selected, thinking],
   )
 
   const handlePieceDrop = useCallback(
     ({ sourceSquare, targetSquare }: PieceDropHandlerArgs) => {
-      if (thinking) {
+      if (thinking || promotion !== null) {
         setSelected(null)
         return false
       }
@@ -141,9 +178,9 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
         setSelected(null)
         return false
       }
-      return move(sourceSquare, targetSquare)
+      return offerOrMove(sourceSquare, targetSquare)
     },
-    [move, thinking],
+    [offerOrMove, promotion, thinking],
   )
 
   // The piece standing on a square, read from the FEN; the board keeps
@@ -197,15 +234,16 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
 
   // The press already selected or cleared the piece (see
   // handleSquareMouseDown), so a click only has one job left: when the
-  // selected piece can reach the clicked square, make the move.
+  // selected piece can reach the clicked square, make the move — or,
+  // when the move would promote, open the picker instead.
   const handleSquareClick = useCallback(
     ({ square }: SquareHandlerArgs) => {
-      if (thinking) return
+      if (thinking || promotion !== null) return
       if (selected !== null && game.isLegalMove(selected, square)) {
-        move(selected, square)
+        offerOrMove(selected, square)
       }
     },
-    [game, move, selected, thinking],
+    [game, offerOrMove, promotion, selected, thinking],
   )
 
   const squareStyles = useMemo<SquareHighlights>(
@@ -281,14 +319,42 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
     ],
   )
 
+  const handleChoosePromotion = useCallback(
+    (piece: PromotionLetter) => {
+      if (promotion === null) return
+      // The chosen piece is played through the same Game.move as any
+      // other move: the pawn becomes it on the promotion square, the
+      // move or capture sound plays, and the engine reply effect picks
+      // the new position up from the board's own subscription.
+      const played = game.move(promotion.from, promotion.to, piece)
+      setPromotion(null)
+      if (played) setSelected(null)
+    },
+    [game, promotion],
+  )
+
+  const handleCancelPromotion = useCallback(() => {
+    // Cancelling plays nothing: the pawn stays where it was and it is
+    // still the player's turn.
+    setPromotion(null)
+  }, [])
+
   return (
     <div
+      ref={boardRef}
       className="board"
       data-testid="board"
       role="region"
       aria-label="Chess board"
     >
       <Chessboard options={options} />
+      {promotion !== null && (
+        <PromotionPicker
+          square={promotion.square}
+          onChoose={handleChoosePromotion}
+          onCancel={handleCancelPromotion}
+        />
+      )}
     </div>
   )
 }

@@ -265,6 +265,63 @@ describe('Game history', () => {
   })
 })
 
+describe('Game promotions', () => {
+  // A White pawn one step from the eighth rank, with both kings on the
+  // board so the position is legal.
+  const FEN = 'k7/4P3/8/8/8/8/8/4K3 w - - 0 1'
+
+  it('accepts a promotion square as a legal destination', () => {
+    // A promoting pawn's move appears once per piece it may become, so
+    // the square must not read as illegal because of the duplicates.
+    const game = new Game(FEN)
+    expect(game.isLegalMove('e7', 'e8')).toBe(true)
+    expect(game.legalTargets('e7')).toEqual(['e8'])
+  })
+
+  it('names the pieces a promoting move may become', () => {
+    const game = new Game(FEN)
+    expect(game.promotions('e7', 'e8').sort()).toEqual(['b', 'n', 'q', 'r'])
+  })
+
+  it('names no promotion pieces for an ordinary move', () => {
+    const game = new Game()
+    expect(game.promotions('e2', 'e4')).toEqual([])
+  })
+
+  it('names no promotion pieces while an earlier position is shown', () => {
+    const game = new Game(FEN)
+    game.move('e7', 'e8', 'q')
+    game.showMove(0)
+    expect(game.promotions('e7', 'e8')).toEqual([])
+  })
+
+  it('plays the chosen promotion on the promotion square', () => {
+    const game = new Game(FEN)
+    expect(game.move('e7', 'e8', 'n')).toBe(true)
+    expect(game.fen).toContain('k3N3')
+    expect(game.turn).toBe('black')
+    expect(game.history.map((move) => move.san)).toEqual(['e8=N'])
+  })
+
+  it('plays a capture-promotion the same way', () => {
+    // The pawn takes the rook on d8 as it promotes.
+    const game = new Game('k2r4/4P3/8/8/8/8/8/4K3 w - - 0 1')
+    expect(game.move('e7', 'd8', 'b')).toBe(true)
+    expect(game.fen).toContain('k2B4')
+    expect(game.history.map((move) => move.san)).toEqual(['exd8=B'])
+  })
+
+  it('refuses a promotion move without a chosen piece', () => {
+    // chess.js refuses a promoting move played without its letter; the
+    // refusal must not throw and must leave the position untouched.
+    const game = new Game(FEN)
+    const before = game.fen
+    expect(game.move('e7', 'e8')).toBe(false)
+    expect(game.fen).toBe(before)
+    expect(game.turn).toBe('white')
+  })
+})
+
 describe('Game checks', () => {
   it('reports no check in the starting position', () => {
     const game = new Game()
@@ -397,5 +454,14 @@ describe('Game sounds', () => {
     } finally {
       setMuted(false)
     }
+  })
+
+  it('plays the move sound when a chosen promotion lands', () => {
+    // The promotion's move sounds like any other accepted move.
+    const game = new Game('k7/4P3/8/8/8/8/8/4K3 w - - 0 1')
+    expect(game.move('e7', 'e8', 'q')).toBe(true)
+    expect(document.documentElement.getAttribute('data-last-sound')).toBe(
+      'move',
+    )
   })
 })
