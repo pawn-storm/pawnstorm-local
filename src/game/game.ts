@@ -1,5 +1,8 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
 import { playSound } from '../sound/sound'
+import { START_FEN } from './position'
+import { gameResult } from './result'
+import type { GameResult } from './result'
 
 /**
  * The game state: the game's move history plus which squares the side to
@@ -23,11 +26,27 @@ export class Game {
   private listeners = new Set<() => void>()
 
   /**
+   * Whether the game was already over when it opened: the position the
+   * link gave is itself a mate or a draw (the story's stalemate and
+   * insufficient material positions). A dead-but-playable opening — a
+   * lone king and a pawn, as in the promotion story — is not over: a
+   * game that starts with no move played is a game to play.
+   */
+  private readonly openedOver: boolean
+
+  /**
    * `fen` is the position to start from; without one the game starts from
    * the normal opening position.
    */
   constructor(fen?: string) {
     this.live = new Chess(fen)
+    // Only a link's position can be over before the first move: a game
+    // started from the normal position is never over at move zero, and
+    // a dead-but-playable opening (a lone king and a pawn) is a game.
+    this.openedOver =
+      fen !== undefined &&
+      fen !== START_FEN &&
+      this.readResult(new Chess(fen)) !== null
   }
 
   /**
@@ -64,6 +83,37 @@ export class Game {
 
   get fen(): string {
     return this.view.fen()
+  }
+
+  /** The result of a position, read from the position itself. */
+  private readResult(position: Chess): GameResult | null {
+    return gameResult({
+      turn: position.turn(),
+      isCheckmate: position.isCheckmate(),
+      isStalemate: position.isStalemate(),
+      isThreefoldRepetition: position.isThreefoldRepetition(),
+      isDrawByFiftyMoves: position.isDrawByFiftyMoves(),
+      isInsufficientMaterial: position.isInsufficientMaterial(),
+    })
+  }
+
+  /**
+   * How the game ended, or `null` while it can still go on. The game is
+   * over only at the live position, and either before the first move —
+   * when the position the link opened from was already finished — or
+   * once a move has been played into it. A dead but playable opening
+   * (a lone king and a pawn, say) is a game to play, not a finished one.
+   */
+  get result(): GameResult | null {
+    if (this.reviewing) return null
+    if (this.moveCount === 0)
+      return this.openedOver ? this.readResult(this.live) : null
+    return this.readResult(this.live)
+  }
+
+  /** Whether the game has ended, in checkmate or a draw. */
+  get over(): boolean {
+    return this.result !== null
   }
 
   /**
@@ -184,11 +234,15 @@ export class Game {
   /**
    * Plays the move if it is legal; returns whether it was accepted.
    * An illegal move leaves the position untouched, and so does a move
-   * made while an earlier position is shown. `promotion` is the UCI
-   * promotion letter (`q`, `r`, `b`, `n`) for a move that promotes.
+   * made while an earlier position is shown or once the game is over.
+   * `promotion` is the UCI promotion letter (`q`, `r`, `b`, `n`) for a
+   * move that promotes.
    */
   move(from: string, to: string, promotion?: string): boolean {
     if (this.reviewing) return false
+    // Once the game has ended no piece moves: the mate, stalemate or
+    // draw that ended it is final.
+    if (this.over) return false
     if (!this.isLegalMove(from, to)) return false
     // A move that promotes needs its letter: chess.js throws on a
     // promoting move played without one (and the engine's reply path

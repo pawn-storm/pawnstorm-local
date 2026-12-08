@@ -278,11 +278,15 @@ describe('Board promotion', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Promote to knight' }))
     })
 
-    // The pawn became a knight on e8 and the turn passed to black.
+    // The pawn became a knight on e8 and the turn passed to black. The
+    // knight-and-kings position is a dead one, so the result dialog is
+    // up: the story's game is over and the dialog names it.
     expect(pieceOn(container, 'e8')).toBe('wN')
     expect(pieceOn(container, 'e7')).toBeNull()
     expect(game.turn).toBe('black')
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('result-text')).toHaveTextContent(
+      'Draw. Insufficient material.',
+    )
   })
 
   it('plays a capture-promotion through the picker', async () => {
@@ -314,6 +318,104 @@ describe('Board promotion', () => {
     expect(pieceOn(container, 'e7')).toBe('wP')
     expect(pieceOn(container, 'e8')).toBeNull()
     expect(game.turn).toBe('white')
+  })
+})
+
+describe('Board when the game is over', () => {
+  it('opens the result dialog naming the mate the player gave', () => {
+    // The story's position: the player mates with Ra8 from it.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    const { container } = render(<Board game={game} />)
+
+    clickSquare(container, 'a1')
+    clickSquare(container, 'a8')
+
+    expect(game.over).toBe(true)
+    expect(
+      screen.getByRole('dialog', { name: 'Game result' }),
+    ).toHaveTextContent('Checkmate. You win.')
+  })
+
+  it('names a draw the position already held when the game opened', () => {
+    const game = new Game('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')
+    render(<Board game={game} />)
+
+    expect(
+      screen.getByRole('dialog', { name: 'Game result' }),
+    ).toHaveTextContent('Draw. Stalemate.')
+  })
+
+  it('is an accessible modal: labelled, focused, closed by Escape', async () => {
+    const game = new Game('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')
+    render(<Board game={game} />)
+
+    // The dialog is a modal holding the label, and the focus moved
+    // into it when it opened.
+    const dialog = screen.getByRole('dialog', { name: 'Game result' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveFocus()
+
+    const user = userEvent.setup()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('closes on the Close button and keeps the final position and the result line', async () => {
+    const game = new Game('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')
+    const { container } = render(<Board game={game} />)
+    const user = userEvent.setup()
+
+    // The one-line result is already rendered under the board.
+    expect(screen.getByTestId('game-result')).toHaveTextContent(
+      'Draw. Stalemate.',
+    )
+
+    await user.click(screen.getByTestId('result-close'))
+
+    // The dialog is gone; the final position stays on the board and the
+    // one-line result stays under it.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(pieceOn(container, 'h8')).toBe('bK')
+    expect(pieceOn(container, 'f7')).toBe('wQ')
+    expect(screen.getByTestId('game-result')).toHaveTextContent(
+      'Draw. Stalemate.',
+    )
+  })
+
+  it('refuses every move once the game is over', () => {
+    // The game is over: White mates with Ra8# and it is Black's turn
+    // in the mated position, with no legal move left to make.
+    const game = new Game('R5k1/5ppp/8/8/8/8/8/6K1 b - - 1 1')
+    const { container } = render(<Board game={game} />)
+
+    // The mated side cannot move: nothing is selected and the rook
+    // stays where the mate left it.
+    clickSquare(container, 'a8')
+    expect(pieceOn(container, 'a8')).toBe('wR')
+    expect(game.fen).toBe('R5k1/5ppp/8/8/8/8/8/6K1 b - - 1 1')
+  })
+
+  it('does not ask the engine for a move after the game is over', async () => {
+    const bestMove = vi.fn(async () => null)
+    const engine = {
+      ready: Promise.resolve(),
+      bestMove,
+      onStatusChange: () => () => {},
+      setStrengthLevel: () => {},
+      dispose: () => {},
+    }
+    // The player mates with Ra8 from the story's position; the game ends
+    // on that move and the engine is never asked for a reply.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    const { container } = render(<Board game={game} engine={engine} />)
+
+    clickSquare(container, 'a1')
+    clickSquare(container, 'a8')
+    expect(game.over).toBe(true)
+
+    // Give any query a chance to land: there is none.
+    await vi.waitFor(() => expect(game.over).toBe(true))
+    expect(bestMove).not.toHaveBeenCalled()
   })
 })
 

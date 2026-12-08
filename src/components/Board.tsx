@@ -18,8 +18,10 @@ import type { ChessEngine } from '../engine'
 import type { Game } from '../game/game'
 import { squareHighlights } from '../game/highlights'
 import type { SquareHighlights } from '../game/highlights'
+import { resultText } from '../game/result'
 import { PromotionPicker } from './PromotionPicker'
 import type { PromotionLetter } from './PromotionPicker'
+import { ResultDialog } from './ResultDialog'
 
 export type BoardProps = {
   game: Game
@@ -43,6 +45,9 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
     to: string
     square: { top: number; left: number; size: number }
   } | null>(null)
+  // Once the game is over the result dialog opens; closing it leaves the
+  // dialog dismissed and the one-line result under the board.
+  const [resultOpen, setResultOpen] = useState(true)
   const boardRef = useRef<HTMLDivElement>(null)
   // The Game is mutable; subscribing through useSyncExternalStore is what
   // makes an accepted move re-render the board with the new position.
@@ -66,6 +71,9 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
     // The engine is asked only about the live position: while the player
     // reviews an earlier one, a reply to it belongs to no position shown.
     if (game.reviewing) return
+    // The engine is not asked about a finished game: the mate or draw
+    // that ended it needs no reply.
+    if (game.over) return
     let cancelled = false
     const reply = async (): Promise<void> => {
       try {
@@ -94,6 +102,8 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
   const select = useCallback(
     (square: string) => {
       if (game.turn !== 'white') return
+      // Once the game is over no piece moves, so nothing is selected.
+      if (game.over) return
       setSelected(game.legalTargets(square).length > 0 ? square : null)
     },
     [game],
@@ -119,6 +129,9 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
   const offerOrMove = useCallback(
     (from: string, to: string): boolean => {
       if (game.turn !== 'white') return false
+      // The board refuses to move once the game is over, the same way
+      // Game.move does.
+      if (game.over) return false
       const pieces = game.promotions(from, to)
       if (pieces.length > 0) {
         const square = measureSquare(to)
@@ -259,6 +272,11 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
     [selected, game, enemyOn],
   )
 
+  // The game's end: null while the game goes on, the result's line when
+  // it has ended (the game decides it, from the live position).
+  const result = game.result
+  const resultLine = result === null ? null : resultText(result, true)
+
   // The data-highlight attribute on the inner div is the test hook.
   // react-chessboard renders the highlight styles from squareStyles on
   // the square's own node; the marker rides along in the style map, and
@@ -354,6 +372,14 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
           onChoose={handleChoosePromotion}
           onCancel={handleCancelPromotion}
         />
+      )}
+      {resultLine !== null && resultOpen && (
+        <ResultDialog text={resultLine} onClose={() => setResultOpen(false)} />
+      )}
+      {resultLine !== null && (
+        <p className="game-result" data-testid="game-result" role="status">
+          {resultLine}
+        </p>
       )}
     </div>
   )
