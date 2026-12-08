@@ -14,6 +14,7 @@
  * GitHub Pages.
  */
 
+import { DEFAULT_STRENGTH_LEVEL, goCommand, skillCommand } from './strength'
 import { positionCommand, parseBestmove } from './uci'
 import type { UciMove } from './uci'
 
@@ -45,6 +46,14 @@ export type ChessEngine = {
   /** The engine's best move for the position in UCI notation. */
   bestMove(fen: string): Promise<UciMove | null>
   /**
+   * Sets the engine's strength level (1 to 8, see `strength.ts`). The new
+   * level applies from the engine's next search: a search already running
+   * finishes at the level it started at, because the settings are sent as
+   * part of the search the engine queues. In test mode the strength is
+   * ignored, so the moves stay fixed and repeatable at every level.
+   */
+  setStrengthLevel(level: number): void
+  /**
    * Registers a status listener, called immediately with the current status
    * and on every change. Returns an unsubscribe function.
    */
@@ -63,8 +72,13 @@ export type ChessEngine = {
 export function createEngineFrom(
   startWorker: () => Worker,
   mode: EngineMode = 'normal',
+  strengthLevel: number = DEFAULT_STRENGTH_LEVEL,
 ): ChessEngine {
   let status: EngineStatus = 'loading'
+  // The strength level applies to searches queued after it was set: a
+  // running search keeps the level it started with, because the settings
+  // are sent inside the search they configure, in the queue's order.
+  let level = strengthLevel
   let worker: Worker | null = null
   let disposed = false
   const statusListeners = new Set<EngineStatusListener>()
@@ -126,6 +140,10 @@ export function createEngineFrom(
     if (disposed) throw new Error('Engine is disposed')
     const engine = worker
     if (engine === null) throw new Error('Engine unavailable')
+    // The level is captured here, when the search is queued, not when the
+    // queued step runs: a search already running finishes at the level it
+    // started at even if the level changes before the search is reached.
+    const searchLevel = level
     const search = searchQueue.then(
       () =>
         new Promise<UciMove | null>((resolve) => {
@@ -136,9 +154,19 @@ export function createEngineFrom(
             resolve(parseBestmove(event.data))
           }
           engine.addEventListener('message', onMessage)
-          if (mode === 'test') engine.postMessage('ucinewgame')
+          if (mode === 'test') {
+            // Test mode restarts the game and searches a fixed depth at
+            // every strength level, so its answers stay repeatable.
+            engine.postMessage('ucinewgame')
+            engine.postMessage(positionCommand(fen))
+            engine.postMessage('go depth 5')
+            return
+          }
+          // The strength settings travel with the search they configure,
+          // so a level change never reaches a search that has started.
+          engine.postMessage(skillCommand(searchLevel))
           engine.postMessage(positionCommand(fen))
-          engine.postMessage(mode === 'test' ? 'go depth 5' : 'go depth 12')
+          engine.postMessage(goCommand(searchLevel))
         }),
     )
     // Keep the queue alive even if this search fails.
@@ -155,6 +183,9 @@ export function createEngineFrom(
   return {
     ready,
     bestMove,
+    setStrengthLevel: (next: number) => {
+      level = next
+    },
     onStatusChange: (listener: EngineStatusListener) => {
       statusListeners.add(listener)
       listener(status)
@@ -185,7 +216,8 @@ export function engineModeFrom(search: string): EngineMode {
  * Creates the engine and starts loading it right away. Loading does not
  * block the page: follow `onStatusChange` or await `ready`. The mode comes
  * from the page URL's `engine` parameter (`?engine=test` for the repeatable
- * fixed-depth mode).
+ * fixed-depth mode); the strength level starts at the default and the page
+ * changes it with `setStrengthLevel`.
  *
  * The worker script is a static asset under `public/engines/`, copied from
  * the `stockfish` npm package; it loads the wasm beside it with relative

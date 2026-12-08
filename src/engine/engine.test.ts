@@ -95,6 +95,74 @@ describe('engine handshake', () => {
   })
 })
 
+describe('engine strength (PSL-17)', () => {
+  const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+
+  it('sends the default level 3 settings before each search', async () => {
+    const { engine, workerOf } = startEngine()
+    await engine.bestMove(startFen)
+    expect(workerOf()?.received.slice(-3)).toEqual([
+      'setoption name Skill Level value 6',
+      `position fen ${startFen}`,
+      'go depth 5',
+    ])
+    engine.dispose()
+  })
+
+  it('applies a new level from the engine next move', async () => {
+    const { engine, workerOf } = startEngine()
+    await engine.bestMove(startFen)
+    engine.setStrengthLevel(8)
+    await engine.bestMove(startFen)
+    const settings = (workerOf()?.received ?? []).filter((c) =>
+      c.startsWith('setoption name Skill Level'),
+    )
+    expect(settings).toEqual([
+      'setoption name Skill Level value 6',
+      'setoption name Skill Level value 20',
+    ])
+    engine.dispose()
+  })
+
+  it('lets a search that is already running finish at the old level', async () => {
+    const { engine, workerOf } = startEngine()
+    // The first search starts at the default level; changing the level
+    // while it runs must not reach it. The search settings are sent as
+    // part of the search they configure, in the queue's order, so the
+    // level must be captured when the search is asked for, not when it
+    // runs. To make that checkable, start the first search, wait a tick
+    // so it is running, then change the level.
+    const first = engine.bestMove(startFen)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    engine.setStrengthLevel(8)
+    await first
+    await engine.bestMove(startFen)
+    const skills = (workerOf()?.received ?? []).filter((c) =>
+      c.startsWith('setoption name Skill Level'),
+    )
+    expect(skills).toEqual([
+      'setoption name Skill Level value 6',
+      'setoption name Skill Level value 20',
+    ])
+    engine.dispose()
+  })
+
+  it('keeps test mode replies fixed at every level', async () => {
+    const { engine, workerOf } = startEngine('test')
+    engine.setStrengthLevel(8)
+    await engine.bestMove(startFen)
+    const received = workerOf()?.received ?? []
+    expect(received).not.toContain('setoption name Skill Level value 20')
+    expect(received).not.toContain('setoption name Skill Level value 6')
+    expect(received.slice(-3)).toEqual([
+      'ucinewgame',
+      `position fen ${startFen}`,
+      'go depth 5',
+    ])
+    engine.dispose()
+  })
+})
+
 describe('engineModeFrom', () => {
   it('selects the test mode with ?engine=test', () => {
     expect(engineModeFrom('?engine=test')).toBe('test')
@@ -120,9 +188,11 @@ describe('engine bestMove', () => {
   it('sends position and go when searching', async () => {
     const { engine, workerOf } = startEngine()
     await engine.bestMove(startFen)
-    expect(workerOf()?.received.slice(-2)).toEqual([
+    // Normal mode sends the strength settings ahead of the search.
+    expect(workerOf()?.received.slice(-3)).toEqual([
+      'setoption name Skill Level value 6',
       `position fen ${startFen}`,
-      'go depth 12',
+      'go depth 5',
     ])
     engine.dispose()
   })

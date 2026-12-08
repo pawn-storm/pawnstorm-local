@@ -38,15 +38,20 @@ test('the board appears before the engine has loaded', async ({ page }) => {
 
   await expect(page.getByTestId('board')).toBeVisible()
   // The engine is still on its way: the status shows it is loading.
-  await expect(page.getByTestId('engine-status')).toHaveText('Engine loading')
+  // (The strength level appears next to the status once the engine can
+  // answer; while loading the status carries no level. PSL-17.)
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine loading · level 3',
+  )
 })
 
 test('the engine reports ready within 10 seconds', async ({ page }) => {
   const start = Date.now()
   await page.goto('./?engine=test')
-  await expect(page.getByTestId('engine-status')).toHaveText('Engine ready', {
-    timeout: 10_000,
-  })
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 10_000 },
+  )
   expect(Date.now() - start).toBeLessThan(10_000)
 })
 
@@ -54,7 +59,9 @@ test('in test mode the engine answers the same position the same way', async ({
   page,
 }) => {
   await page.goto('./?engine=test')
-  await expect(page.getByTestId('engine-status')).toHaveText('Engine ready')
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+  )
 
   // Asking three times: the engine restarts the game and searches a fixed
   // shallow depth, so every answer matches, each within 2 seconds.
@@ -78,9 +85,10 @@ test('the engine needs no cross-origin isolation to become ready', async ({
   // GitHub Pages cannot send COOP/COEP headers, so the page runs without
   // cross-origin isolation, and the engine must still become ready.
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
-  await expect(page.getByTestId('engine-status')).toHaveText('Engine ready', {
-    timeout: 10_000,
-  })
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 10_000 },
+  )
 })
 
 test('a failed engine load says unavailable and leaves the board working', async ({

@@ -9,6 +9,14 @@ export type {
   EngineStatus,
   EngineStatusListener,
 } from './engine'
+export {
+  DEFAULT_STRENGTH_LEVEL,
+  STRENGTH_LEVELS,
+  skillCommand,
+  strengthForLevel,
+  strengthLabel,
+} from './strength'
+export type { StrengthLevel } from './strength'
 export { useEngine } from './use-engine'
 export { parseBestmove, positionCommand } from './uci'
 export type { UciMove } from './uci'
