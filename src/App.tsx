@@ -113,27 +113,27 @@ export default function App() {
           </p>
         )}
       </main>
-      <div className="game-controls">
-        <button
-          type="button"
-          data-testid="new-game-button"
-          onClick={() => {
-            game.newGame()
-            setGameId((id) => id + 1)
-          }}
-        >
-          New game
-        </button>
-        <button
-          type="button"
-          data-testid="take-back-button"
-          disabled={moveCount === '0'}
-          onClick={() => game.takeBack()}
-        >
-          Take back
-        </button>
-      </div>
       <div className="strength-bar">
+        <div className="game-controls">
+          <button
+            type="button"
+            data-testid="new-game-button"
+            onClick={() => {
+              game.newGame()
+              setGameId((id) => id + 1)
+            }}
+          >
+            New game
+          </button>
+          <button
+            type="button"
+            data-testid="take-back-button"
+            disabled={moveCount === '0'}
+            onClick={() => game.takeBack()}
+          >
+            Take back
+          </button>
+        </div>
         <label className="strength-control">
           <span className="strength-label">Engine strength</span>
           <select
