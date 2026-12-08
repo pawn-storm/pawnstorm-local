@@ -366,3 +366,42 @@ body {
     justify-self: end;
   }
 }
+
+/* The promotion picker: a small panel of the four pieces a pawn may
+   become. It is positioned in viewport pixels over or beside the
+   promotion square by the component, which clamps itself inside the
+   window; the fixed position keeps it off the page flow so it never
+   makes the board or the page move. */
+.promotion-picker {
+  position: fixed;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  z-index: 10;
+}
+
+.promotion-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1.5rem;
+  line-height: 1;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.promotion-choice:hover,
+.promotion-choice:focus-visible {
+  border-color: var(--muted);
+  background: rgba(128, 128, 128, 0.15);
+}
