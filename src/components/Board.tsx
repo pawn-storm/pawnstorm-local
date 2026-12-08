@@ -49,6 +49,9 @@ export function Board({ game, orientation = 'white', engine }: BoardProps) {
   // older one or the game's end state.
   useEffect(() => {
     if (engine === undefined || game.turn !== 'black') return
+    // The engine is asked only about the live position: while the player
+    // reviews an earlier one, a reply to it belongs to no position shown.
+    if (game.reviewing) return
     let cancelled = false
     const reply = async (): Promise<void> => {
       try {
