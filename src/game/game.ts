@@ -7,8 +7,16 @@ import { playSound } from '../sound/sound'
  * chess.js themselves, so the rules live in one place.
  */
 export class Game {
-  private chess = new Chess()
+  private chess: Chess
   private listeners = new Set<() => void>()
+
+  /**
+   * `fen` is the position to start from; without one the game starts from
+   * the normal opening position.
+   */
+  constructor(fen?: string) {
+    this.chess = new Chess(fen)
+  }
 
   get fen(): string {
     return this.chess.fen()

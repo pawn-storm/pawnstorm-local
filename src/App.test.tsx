@@ -10,11 +10,13 @@ import { setAudioContextForTests, setMuted } from './sound/sound'
 // promise-based surface instead. Its reply lands after a pause, the way a
 // real engine's does, so the sound a test reads right after a player's
 // move is the player's own and not the reply's.
-const { onStatusChange, dispose, setStrengthLevel } = vi.hoisted(() => ({
-  onStatusChange: vi.fn(),
-  dispose: vi.fn(),
-  setStrengthLevel: vi.fn(),
-}))
+const { onStatusChange, dispose, setStrengthLevel, engineBestMove } =
+  vi.hoisted(() => ({
+    onStatusChange: vi.fn(),
+    dispose: vi.fn(),
+    setStrengthLevel: vi.fn(),
+    engineBestMove: vi.fn(() => 'e2e4'),
+  }))
 vi.mock('./engine', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./engine')>()
   return {
@@ -22,7 +24,9 @@ vi.mock('./engine', async (importOriginal) => {
     useEngine: () => ({
       ready: Promise.resolve(),
       bestMove: () =>
-        new Promise((resolve) => setTimeout(() => resolve('e2e4'), 20)),
+        new Promise((resolve) =>
+          setTimeout(() => resolve(engineBestMove()), 20),
+        ),
       onStatusChange,
       setStrengthLevel,
       dispose,
@@ -56,6 +60,7 @@ function systemThemeIsDark(matches: boolean) {
 afterEach(() => {
   localStorage.clear()
   vi.unstubAllGlobals()
+  engineBestMove.mockReturnValue('e2e4')
   document.documentElement.removeAttribute('data-theme')
   document.documentElement.removeAttribute('data-last-sound')
   // The sound module keeps its mute state between tests; the next
@@ -317,5 +322,104 @@ describe('mute toggle', () => {
     clickSquare(container, 'e4')
     await new Promise((resolve) => setTimeout(resolve, 60))
     expect(document.documentElement.getAttribute('data-last-sound')).toBeNull()
+  })
+})
+
+describe('start position from a link', () => {
+  const whiteFen = 'k7/4P3/8/8/8/8/8/4K3 w - - 0 1'
+  // The position after 1.e4, Black to move: the scripted engine's reply
+  // to it is e7e6, the move the e2e test checks a real engine for too.
+  const blackFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+
+  /** Renders the page at the given address, then puts it back. */
+  function withSearch(search: string, run: () => void) {
+    const before = window.location.href
+    const target = `${window.location.pathname}${search}`
+    window.history.replaceState(null, '', target)
+    try {
+      run()
+    } finally {
+      window.history.replaceState(null, '', before)
+    }
+  }
+
+  /** The same, for a test that has to wait for the engine. */
+  async function withSearchAsync(
+    search: string,
+    run: (container: HTMLElement) => Promise<void>,
+  ): Promise<void> {
+    const before = window.location.href
+    const target = `${window.location.pathname}${search}`
+    window.history.replaceState(null, '', target)
+    try {
+      const { container } = render(<App />)
+      await run(container)
+    } finally {
+      window.history.replaceState(null, '', before)
+    }
+  }
+
+  /**
+   * The squares holding a piece of the given code, read from the board.
+   * The code is a string so a test can name any piece the board shows;
+   * an unknown one simply matches nothing.
+   */
+  function squaresOf(container: HTMLElement, code: string): string[] {
+    const squares: string[] = []
+    for (const el of container.querySelectorAll('[data-piece]')) {
+      if (el.getAttribute('data-piece') !== code) continue
+      const square = (el.closest('[data-square]') as HTMLElement).getAttribute(
+        'data-square',
+      )
+      if (square !== null) squares.push(square)
+    }
+    return squares
+  }
+
+  it('starts from the position the link holds, beside other parameters', () => {
+    engineReady()
+    withSearch(`?engine=test&fen=${encodeURIComponent(whiteFen)}`, () => {
+      const { container } = render(<App />)
+      // The two kings and the White pawn stand where the link put them.
+      expect(squaresOf(container, 'wK')).toEqual(['e1'])
+      expect(squaresOf(container, 'bK')).toEqual(['a8'])
+      expect(squaresOf(container, 'wP')).toEqual(['e7'])
+      expect(screen.queryByTestId('fen-message')).toBeNull()
+    })
+  })
+
+  it('lets the engine move first when the position is Black to move', async () => {
+    engineReady()
+    engineBestMove.mockReturnValue('e7e6')
+    await withSearchAsync(
+      `?fen=${encodeURIComponent(blackFen)}`,
+      async (box) => {
+        // The engine has not answered yet: no Black pawn has left e7.
+        expect(squaresOf(box, 'bP')).not.toContain('e6')
+        // The engine answers e7e6 after a short pause, through the same
+        // path as a reply to a player's move.
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        expect(squaresOf(box, 'bP')).toContain('e6')
+      },
+    )
+  })
+
+  it('says the position could not be used and starts normally', () => {
+    engineReady()
+    withSearch('?fen=nonsense', () => {
+      const { container } = render(<App />)
+      expect(screen.getByTestId('fen-message')).toHaveTextContent(
+        'The position in the link could not be used',
+      )
+      expect(container.querySelectorAll('[data-piece]')).toHaveLength(32)
+    })
+  })
+
+  it('shows no message without the parameter', () => {
+    engineReady()
+    withSearch('?engine=test', () => {
+      render(<App />)
+      expect(screen.queryByTestId('fen-message')).toBeNull()
+    })
   })
 })

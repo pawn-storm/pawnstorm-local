@@ -1,3 +1,25 @@
-import { DEFAULT_POSITION } from 'chess.js'
+import { DEFAULT_POSITION, validateFen } from 'chess.js'
 
+/** The position a new game starts from. */
 export const START_FEN = DEFAULT_POSITION
+
+/** A position read from a link: either one to play or the reason to ignore. */
+export type LinkPosition =
+  { ok: true; fen: string } | { ok: false; reason: 'missing' | 'invalid' }
+
+/**
+ * The position the page's `fen` URL parameter asks for, read once from
+ * `search`.
+ *
+ * A missing or empty parameter leaves the game to start normally
+ * (`missing`). A parameter chess.js will not accept — `nonsense`, or a
+ * position without both kings — is reported as `invalid` so the page can
+ * say it could not be used. Anything else is the position to start from.
+ */
+export function linkPositionFrom(search: string): LinkPosition {
+  const fen = new URLSearchParams(search).get('fen')
+  if (fen === null || fen.trim() === '') return { ok: false, reason: 'missing' }
+  return validateFen(fen).ok
+    ? { ok: true, fen }
+    : { ok: false, reason: 'invalid' }
+}
