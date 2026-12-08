@@ -8,12 +8,30 @@ import {
 } from './engine'
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
+import { linkPositionFrom } from './game/position'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
 
+/**
+ * The link's position, read once when the page loads: the position to start
+ * from, or a message saying a position the link asked for could not be
+ * used. Playing moves never revisits the address.
+ */
+function linkPosition(): { fen?: string; message?: string } {
+  const link = linkPositionFrom(window.location.search)
+  if (link.ok) return { fen: link.fen }
+  if (link.reason === 'missing') return {}
+  return {
+    message: 'The position in the link could not be used; starting a new game.',
+  }
+}
+
 export default function App() {
-  const [game] = useState(() => new Game())
+  // The link's position is read once, at the first render, so a later
+  // re-render never revisits the address.
+  const [start] = useState(linkPosition)
+  const [game] = useState(() => new Game(start.fen))
   // The engine must not hold the page up: the board renders first, and the
   // hook hands out the engine once its effect has created it. `null` between
   // renders means "not created yet" or "being replaced"; both show "loading".
@@ -72,6 +90,11 @@ export default function App() {
       </header>
       <main className="app-main">
         <Board game={game} engine={engine ?? undefined} />
+        {start.message !== undefined && (
+          <p className="fen-message" data-testid="fen-message" role="status">
+            {start.message}
+          </p>
+        )}
       </main>
       <div className="strength-bar">
         <label className="strength-control">
