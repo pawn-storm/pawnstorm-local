@@ -84,6 +84,23 @@ describe('playSound', () => {
     expect(context.waveforms).toEqual(['triangle'])
   })
 
+  it('creates no AudioContext until the first sound is asked for', () => {
+    // A page load stays silent: no context is built before a sound is
+    // really asked for. The context the tests install is only built
+    // when the first playSound call arrives.
+    let built = 0
+    setAudioContextForTests(function CountingContext() {
+      built += 1
+      return context as unknown as AudioContext
+    } as unknown as typeof AudioContext)
+    expect(built).toBe(0)
+    playSound('move')
+    expect(built).toBe(1)
+    // The second sound reuses the context built for the first.
+    playSound('capture')
+    expect(built).toBe(1)
+  })
+
   it('stamps the sound only once it has really started', () => {
     // A blocked AudioContext must leave the game playing on silently.
     setAudioContextForTests(function () {
