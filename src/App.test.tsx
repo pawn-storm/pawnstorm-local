@@ -423,3 +423,119 @@ describe('start position from a link', () => {
     })
   })
 })
+
+describe('new game and take back controls', () => {
+  // The scripted engine's reply is e7e5, the move a real engine is
+  // driven through in the e2e spec too.
+  beforeEach(() => {
+    engineReady()
+    engineBestMove.mockReturnValue('e7e5')
+  })
+
+  /** The squares holding a piece of the given code, read from the board. */
+  function squaresOf(container: HTMLElement, code: string): string[] {
+    const squares: string[] = []
+    for (const el of container.querySelectorAll('[data-piece]')) {
+      if (el.getAttribute('data-piece') !== code) continue
+      const square = (el.closest('[data-square]') as HTMLElement).getAttribute(
+        'data-square',
+      )
+      if (square !== null) squares.push(square)
+    }
+    return squares
+  }
+
+  it('offers a New game button and a Take back button', () => {
+    render(<App />)
+    expect(screen.getByTestId('new-game-button')).toHaveTextContent('New game')
+    expect(screen.getByTestId('take-back-button')).toHaveTextContent(
+      'Take back',
+    )
+  })
+
+  it('disables Take back before the first move and enables it after', async () => {
+    const { container } = render(<App />)
+    const takeBack = screen.getByTestId('take-back-button')
+    expect(takeBack).toBeDisabled()
+
+    const user = userEvent.setup()
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await vi.waitFor(() => expect(squaresOf(container, 'bP')).toContain('e5'))
+    expect(takeBack).toBeEnabled()
+  })
+
+  it('takes the last move back and enables it again', async () => {
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await vi.waitFor(() => expect(squaresOf(container, 'bP')).toContain('e5'))
+
+    // The take back undoes the whole exchange — the engine's reply and
+    // the player's move before it — so the position is the opening
+    // again, the move list is empty and there is nothing left to take
+    // back: Take back goes back to being disabled.
+    await user.click(screen.getByTestId('take-back-button'))
+    await vi.waitFor(() => {
+      expect(squaresOf(container, 'bP')).toContain('e7')
+      expect(squaresOf(container, 'bP')).not.toContain('e5')
+      expect(squaresOf(container, 'wP')).toContain('e2')
+      expect(squaresOf(container, 'wP')).not.toContain('e4')
+    })
+    expect(screen.getByTestId('take-back-button')).toBeDisabled()
+    expect(screen.queryByTestId('move-1')).toBeNull()
+  })
+
+  it('returns to the normal start position and clears the move list', async () => {
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await vi.waitFor(() => expect(squaresOf(container, 'bP')).toContain('e5'))
+
+    await user.click(screen.getByTestId('new-game-button'))
+    // The board is the opening again and the move list is empty: both
+    // the player's move and the engine's reply are gone.
+    await vi.waitFor(() => {
+      expect(squaresOf(container, 'bP')).toContain('e7')
+      expect(squaresOf(container, 'bP')).not.toContain('e5')
+      expect(squaresOf(container, 'wP')).toContain('e2')
+      expect(squaresOf(container, 'wP')).not.toContain('e4')
+    })
+    expect(screen.queryByTestId('move-1')).toBeNull()
+    expect(screen.getByTestId('take-back-button')).toBeDisabled()
+  })
+
+  it('reopens a finished game with New game from the result dialog', async () => {
+    // The mate position: the player mates with Ra8# from it and the
+    // finished game opens its result dialog with a New game control.
+    const mate = '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1'
+    const before = window.location.href
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}?fen=${encodeURIComponent(mate)}`,
+    )
+    try {
+      const { container } = render(<App />)
+      const user = userEvent.setup()
+      // The mate is played from the position the link gave.
+      await user.click(container.querySelector('[data-square="a1"]')!)
+      await user.click(container.querySelector('[data-square="a8"]')!)
+      expect(
+        screen.getByRole('dialog', { name: 'Game result' }),
+      ).toHaveTextContent('Checkmate. You win.')
+      await user.click(screen.getByTestId('result-new-game'))
+      // The finished game is discarded: the dialog and the result line
+      // are gone and the board is back at the normal start position.
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.queryByTestId('game-result')).toBeNull()
+      expect(squaresOf(container, 'bK')).toEqual(['e8'])
+      expect(squaresOf(container, 'wK')).toEqual(['e1'])
+      expect(squaresOf(container, 'wP')).toContain('e2')
+    } finally {
+      window.history.replaceState(null, '', before)
+    }
+  })
+})

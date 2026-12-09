@@ -8,15 +8,21 @@ export type ResultDialogProps = {
   text: string
   /** Called when the dialog is closed (the button or Escape). */
   onClose: () => void
+  /**
+   * Called when the player starts a new game from the dialog. Without
+   * one the dialog offers no New game control.
+   */
+  onNewGame?: () => void
 }
 
 /**
  * The dialog shown when the game is over: a real modal (`role="dialog"`
- * with a label) holding the result and a real `<button>` to close it.
- * Focus moves into the dialog when it opens; Escape or the button closes
- * it and the game's final position stays on the board behind.
+ * with a label) holding the result, a button to close it and — when the
+ * player passed one — a button to start a new game. Focus moves into
+ * the dialog when it opens; Escape or the button closes it and the
+ * game's final position stays on the board behind.
  */
-export function ResultDialog({ text, onClose }: ResultDialogProps) {
+export function ResultDialog({ text, onClose, onNewGame }: ResultDialogProps) {
   const ref = useRef<HTMLDivElement>(null)
 
   // Focus moves into the dialog once it is on screen, so keyboard and
@@ -49,6 +55,16 @@ export function ResultDialog({ text, onClose }: ResultDialogProps) {
         <p className="result-text" data-testid="result-text">
           {text}
         </p>
+        {onNewGame !== undefined && (
+          <button
+            type="button"
+            className="result-new-game"
+            data-testid="result-new-game"
+            onClick={onNewGame}
+          >
+            New game
+          </button>
+        )}
         <button
           type="button"
           className="result-close"

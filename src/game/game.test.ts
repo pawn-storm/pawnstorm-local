@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Game } from './game'
+import { START_FEN } from './position'
 import { setAudioContextForTests, setMuted } from '../sound/sound'
 
 describe('Game', () => {
@@ -541,5 +542,152 @@ describe('Game sounds', () => {
     expect(document.documentElement.getAttribute('data-last-sound')).toBe(
       'move',
     )
+  })
+})
+
+describe('new game', () => {
+  it('puts the position back to the starting pieces', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.newGame()
+    expect(game.fen).toBe(START_FEN)
+    expect(game.moveCount).toBe(0)
+    expect(game.history).toEqual([])
+  })
+
+  it('notifies subscribers so components re-render', () => {
+    const game = new Game()
+    const listener = vi.fn()
+    game.subscribe(listener)
+    game.move('e2', 'e4')
+    listener.mockClear()
+    game.newGame()
+    expect(listener).toHaveBeenCalled()
+  })
+
+  it('clears the step-back review with the moves', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.showMove(1)
+    game.newGame()
+    expect(game.reviewing).toBe(false)
+    expect(game.viewedIndex).toBe(0)
+    expect(game.lastMove).toBeNull()
+  })
+
+  it('opens an ended game again, the mate discarded', () => {
+    // The story's mate position: White mates with Ra8.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    game.move('a1', 'a8')
+    expect(game.over).toBe(true)
+    game.newGame()
+    expect(game.over).toBe(false)
+    expect(game.result).toBeNull()
+    expect(game.fen).toBe(START_FEN)
+  })
+
+  it('returns to the start when the game is already there', () => {
+    const game = new Game()
+    const listener = vi.fn()
+    game.subscribe(listener)
+    game.newGame()
+    expect(listener).not.toHaveBeenCalled()
+    expect(game.moveCount).toBe(0)
+  })
+
+  it('notifies when pressed while an earlier position is shown', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.showMove(0)
+    const listener = vi.fn()
+    game.subscribe(listener)
+    // The live position is already the opening, but the review is
+    // discarded: the change is one subscribers must see.
+    game.newGame()
+    expect(listener).toHaveBeenCalled()
+    expect(game.atLivePosition).toBe(true)
+  })
+})
+
+describe('take back', () => {
+  it('undoes the last exchange: the player move with the reply before it', () => {
+    // The FEN before the player's move, built from the position the game
+    // itself played into, so the expectation is not a copy of the
+    // board's notation rules.
+    const game = new Game()
+    const beforeWhite = game.fen
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    expect(game.takeBack()).toBe(true)
+    // The engine's reply and the player's move both leave the board:
+    // the player is on the move again, and the start position is back.
+    expect(game.moveCount).toBe(0)
+    expect(game.fen).toBe(beforeWhite)
+    expect(game.atLivePosition).toBe(true)
+    expect(game.turn).toBe('white')
+    expect(game.history).toEqual([])
+  })
+
+  it('opens a game loaded at a mate with nothing to take back', () => {
+    // The story's mate position: the position the link gave is itself a
+    // mate, so no move was played in it and there is nothing to undo.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    expect(game.takeBack()).toBe(false)
+    expect(game.moveCount).toBe(0)
+  })
+
+  it('undoes a move twice in a row back to the start', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.takeBack()
+    game.takeBack()
+    expect(game.moveCount).toBe(0)
+    expect(game.fen).toBe(START_FEN)
+  })
+
+  it('has nothing to take back before the first move', () => {
+    const game = new Game()
+    const listener = vi.fn()
+    game.subscribe(listener)
+    expect(game.takeBack()).toBe(false)
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('opens an ended game again so play continues from there', () => {
+    // The story's mate position: White mates with Ra8, then takes the
+    // mate back. The game continues from the position before the mate.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    expect(game.takeBack()).toBe(false) // nothing played yet
+    game.move('a1', 'a8')
+    expect(game.over).toBe(true)
+    expect(game.takeBack()).toBe(true)
+    expect(game.over).toBe(false)
+    expect(game.result).toBeNull()
+    expect(game.move('a1', 'a8')).toBe(true)
+    expect(game.over).toBe(true)
+  })
+
+  it('undoes the last move of a step-back review from the live game', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.showMove(1)
+    game.takeBack()
+    // The review is discarded: the take back lands on the live game,
+    // the engine's reply and the player's move both undone.
+    expect(game.atLivePosition).toBe(true)
+    expect(game.moveCount).toBe(0)
+    expect(game.fen).toBe(START_FEN)
+  })
+
+  it('notifies subscribers', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    const listener = vi.fn()
+    game.subscribe(listener)
+    game.takeBack()
+    expect(listener).toHaveBeenCalled()
   })
 })
