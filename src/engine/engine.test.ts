@@ -162,6 +162,68 @@ describe('engine strength (PSL-17)', () => {
     engine.dispose()
   })
 })
+describe('engine hint (PSL-19)', () => {
+  const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+
+  it('seeks the hint at full strength whatever the selected level', async () => {
+    const { engine, workerOf } = startEngine()
+    engine.setStrengthLevel(1)
+    await engine.hintMove(startFen)
+    expect(workerOf()?.received.slice(-3)).toEqual([
+      'setoption name Skill Level value 20',
+      `position fen ${startFen}`,
+      'go depth 12',
+    ])
+    engine.dispose()
+  })
+
+  it('leaves the selected level in place for the next search', async () => {
+    const { engine, workerOf } = startEngine()
+    engine.setStrengthLevel(2)
+    await engine.hintMove(startFen)
+    await engine.bestMove(startFen)
+    const settings = (workerOf()?.received ?? []).filter((c) =>
+      c.startsWith('setoption name Skill Level'),
+    )
+    expect(settings).toEqual([
+      'setoption name Skill Level value 20',
+      'setoption name Skill Level value 3',
+    ])
+    engine.dispose()
+  })
+
+  it('queues the hint search with the engine replies', async () => {
+    const { engine, workerOf } = startEngine()
+    const [reply, hint] = await Promise.all([
+      engine.bestMove(startFen),
+      engine.hintMove(startFen),
+    ])
+    expect(reply).toBe('e2e4')
+    expect(hint).toBe('e2e4')
+    const positions = (workerOf()?.received ?? []).filter((c) =>
+      c.startsWith('position fen'),
+    )
+    expect(positions).toEqual([
+      `position fen ${startFen}`,
+      `position fen ${startFen}`,
+    ])
+    engine.dispose()
+  })
+
+  it('keeps test mode hint answers repeatable and fixed', async () => {
+    const { engine, workerOf } = startEngine('test')
+    await engine.hintMove(startFen)
+    const received = workerOf()?.received ?? []
+    expect(received).not.toContain('setoption name Skill Level value 20')
+    expect(received).not.toContain('go depth 12')
+    expect(received.slice(-3)).toEqual([
+      'ucinewgame',
+      `position fen ${startFen}`,
+      'go depth 5',
+    ])
+    engine.dispose()
+  })
+})
 
 describe('engineModeFrom', () => {
   it('selects the test mode with ?engine=test', () => {

@@ -10,13 +10,19 @@ import { setAudioContextForTests, setMuted } from './sound/sound'
 // promise-based surface instead. Its reply lands after a pause, the way a
 // real engine's does, so the sound a test reads right after a player's
 // move is the player's own and not the reply's.
-const { onStatusChange, dispose, setStrengthLevel, engineBestMove } =
-  vi.hoisted(() => ({
-    onStatusChange: vi.fn(),
-    dispose: vi.fn(),
-    setStrengthLevel: vi.fn(),
-    engineBestMove: vi.fn(() => 'e2e4'),
-  }))
+const {
+  onStatusChange,
+  dispose,
+  setStrengthLevel,
+  engineBestMove,
+  engineHintMove,
+} = vi.hoisted(() => ({
+  onStatusChange: vi.fn(),
+  dispose: vi.fn(),
+  setStrengthLevel: vi.fn(),
+  engineBestMove: vi.fn(() => 'e2e4'),
+  engineHintMove: vi.fn(() => 'g1f3'),
+}))
 vi.mock('./engine', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./engine')>()
   return {
@@ -26,6 +32,10 @@ vi.mock('./engine', async (importOriginal) => {
       bestMove: () =>
         new Promise((resolve) =>
           setTimeout(() => resolve(engineBestMove()), 20),
+        ),
+      hintMove: () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve(engineHintMove()), 20),
         ),
       onStatusChange,
       setStrengthLevel,
@@ -61,6 +71,7 @@ afterEach(() => {
   localStorage.clear()
   vi.unstubAllGlobals()
   engineBestMove.mockReturnValue('e2e4')
+  engineHintMove.mockReturnValue('g1f3')
   document.documentElement.removeAttribute('data-theme')
   document.documentElement.removeAttribute('data-last-sound')
   // The sound module keeps its mute state between tests; the next
@@ -659,6 +670,88 @@ describe('engine thinking indicator', () => {
       container.querySelector('[data-square="e4"] [data-piece]'),
     ).not.toBeNull()
     expect(indicator).not.toHaveTextContent('Thinking…')
+  })
+})
+
+describe('hint (PSL-19)', () => {
+  it('shows the engine best move as an arrow and the words it names', async () => {
+    engineReady()
+    engineHintMove.mockReturnValue('g1f3')
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByTestId('hint-button'))
+
+    // The hint is also given as words, so a screen reader and a player
+    // who cannot see the arrow hear the same move the arrow names.
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-testid="hint-text"]'),
+      ).toHaveTextContent('Hint: knight from g1 to f3'),
+    )
+    // The arrow itself is drawn by the board library, from the piece's
+    // square to the move's square; see the Board hint tests for the
+    // drawn path and its arrowhead marker.
+    expect(screen.getByTestId('hint-text')).toBeInTheDocument()
+  })
+
+  it('drops the hint when the player moves on', async () => {
+    engineReady()
+    engineHintMove.mockReturnValue('e2e4')
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByTestId('hint-button'))
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('hint-text')).toHaveTextContent(
+        'Hint: pawn from e2 to e4',
+      ),
+    )
+
+    // The player moves instead of following the hint: the hint no
+    // longer belongs to the position on the board and goes away.
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    expect(screen.queryByTestId('hint-text')).toBeNull()
+    expect(
+      container.querySelector('path[id*="main-board-arrow-e2-e4"]'),
+    ).toBeNull()
+  })
+
+  it('refuses a press while a hint is being worked out', async () => {
+    engineReady()
+    // The scripted engine answers after a pause, the way a real one
+    // does: right after the press, before the answer can land, the
+    // button must be disabled and say the hint is on its way.
+    render(<App />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByTestId('hint-button'))
+    expect(screen.getByTestId('hint-button')).toBeDisabled()
+    expect(screen.getByTestId('hint-button')).toHaveTextContent('Hint…')
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('hint-button')).toBeEnabled()
+      expect(screen.getByTestId('hint-button')).toHaveTextContent('Hint')
+      expect(screen.getByTestId('hint-text')).toHaveTextContent(
+        'Hint: knight from g1 to f3',
+      )
+    })
+  })
+
+  it('is refused on the engine turn', async () => {
+    engineReady()
+    engineHintMove.mockReturnValue('e7e5')
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+
+    // The player moves; the engine is its turn and the engine is
+    // thinking, so the hint button is refused.
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('hint-button')).toBeDisabled(),
+    )
   })
 })
 

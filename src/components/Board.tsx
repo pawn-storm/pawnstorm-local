@@ -16,6 +16,7 @@ import type {
 } from 'react-chessboard'
 import type { ChessEngine } from '../engine'
 import type { Game } from '../game/game'
+import type { HintArrow } from '../game/hint'
 import { squareHighlights } from '../game/highlights'
 import type { SquareHighlights } from '../game/highlights'
 import { resultText } from '../game/result'
@@ -42,6 +43,13 @@ export type BoardProps = {
    * can bump its own record of which game is being played.
    */
   onNewGame?: () => void
+  /**
+   * The hint to show: the arrow from the piece to the square of the
+   * engine's best move, and the words it is also given as, for a screen
+   * reader. `null` (the default) shows no hint; the page clears it
+   * whenever the game changes.
+   */
+  hint?: { arrow: HintArrow; text: string } | null
 }
 
 export function Board({
@@ -50,6 +58,7 @@ export function Board({
   engine,
   gameId = 0,
   onNewGame,
+  hint = null,
 }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
   /**
@@ -344,6 +353,10 @@ export function Board({
     [squareStyles],
   )
 
+  // The hint is drawn by the library's own arrows prop: one arrow from
+  // the piece to the square of the engine's best move.
+  const arrows = useMemo(() => (hint === null ? [] : [hint.arrow]), [hint])
+
   const options = useMemo<ChessboardOptions>(
     () => ({
       id: 'main-board',
@@ -357,6 +370,7 @@ export function Board({
       onPieceDrop: handlePieceDrop,
       onSquareClick: handleSquareClick,
       onSquareMouseDown: handleSquareMouseDown,
+      arrows,
       squareStyles,
       squareRenderer,
       // The square colours are the library's own; the notation colours are
@@ -376,6 +390,7 @@ export function Board({
       handlePieceDrop,
       handleSquareClick,
       handleSquareMouseDown,
+      arrows,
       squareStyles,
       squareRenderer,
     ],
@@ -410,6 +425,15 @@ export function Board({
       aria-label="Chess board"
     >
       <Chessboard options={options} />
+      {/* The hint also as words, for a screen reader; a sighted player
+          reads the same words from the arrow's move. The element is
+          mounted once the hint exists and never remounted while it
+          stands, so the live region announces the hint once. */}
+      {hint !== null && (
+        <p className="hint-text" data-testid="hint-text">
+          {hint.text}
+        </p>
+      )}
       {promotion !== null && (
         <PromotionPicker
           square={promotion.square}

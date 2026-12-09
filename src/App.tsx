@@ -10,6 +10,7 @@ import {
 } from './engine'
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
+import { hintArrowFor, hintTextFor } from './game/hint'
 import { linkPositionFrom } from './game/position'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
@@ -70,6 +71,19 @@ export default function App() {
   // The strength the engine plays at; the engine applies a new level from
   // its next search, so a running search keeps the level it started with.
   const [level, setLevel] = useState(DEFAULT_STRENGTH_LEVEL)
+  // The hint is a change of the game in another way: a hint sought for
+  // one position never survives any move or any other change, so the tag
+  // carries the game identity and the level with the position, and the
+  // hint goes when any of the three moves on.
+  const [hint, setHint] = useState<{
+    fen: string
+    gameId: number
+    level: number
+    move: string | null
+  } | null>(null)
+  // A hint search is running: the button shows it is busy and refuses
+  // another press, while the player is still free to move.
+  const [hintBusy, setHintBusy] = useState(false)
   const { theme, toggleTheme } = useTheme()
   // The mute state lives in the sound module (it decides what plays);
   // the button re-renders on its own state and mirrors it here.
@@ -108,6 +122,57 @@ export default function App() {
   // once when it ends, never on a plain re-render.
   const announced = engineThinking ? 'Thinking…' : ''
 
+  // The arrow and the words are shown only while the hint's tag still
+  // matches the game: the position, the game identity and the level must
+  // all still hold. A move, New game, a take back or a strength change
+  // leaves the game in a way the hint no longer belongs to, and the hint
+  // goes away with it.
+  const shownHint =
+    hint !== null &&
+    hint.fen === game.fen &&
+    hint.gameId === gameId &&
+    hint.level === level &&
+    !game.over
+      ? hint
+      : null
+
+  /**
+   * Asks the engine for a hint about the position on the board. The hint
+   * is tagged with the FEN it was sought for; when it arrives after the
+   * game has moved on, the tag no longer matches and the hint is
+   * dropped.
+   */
+  const askHint = async (): Promise<void> => {
+    if (engine === null || hintBusy || game.turn !== 'white' || game.over)
+      return
+    const fen = game.fen
+    const gameIdAtAsk = gameId
+    const levelAtAsk = level
+    setHintBusy(true)
+    try {
+      const move = await engine.hintMove(fen)
+      // A hint that arrives after the game has moved on is dropped: the
+      // player may still move while the hint is being worked out, and
+      // the hint that lands after the move belongs to no position shown.
+      if (game.fen === fen && gameId === gameIdAtAsk && level === levelAtAsk) {
+        setHint({ fen, gameId: gameIdAtAsk, level: levelAtAsk, move })
+      }
+    } catch {
+      // The engine failed to answer: no hint, and the button frees up.
+    } finally {
+      setHintBusy(false)
+    }
+  }
+
+  const arrow =
+    shownHint === null || shownHint.move === null
+      ? null
+      : hintArrowFor(shownHint.fen, shownHint.move)
+  const hintWords =
+    shownHint === null || shownHint.move === null
+      ? null
+      : hintTextFor(shownHint.fen, shownHint.move)
+
   return (
     <div className="app">
       <header className="app-header">
@@ -144,6 +209,11 @@ export default function App() {
               game={game}
               engine={engine ?? undefined}
               gameId={gameId}
+              hint={
+                hintWords !== null && arrow !== null
+                  ? { arrow, text: hintWords }
+                  : null
+              }
               onNewGame={() => setGameId((id) => id + 1)}
             />
             <EngineThinking text={announced} />
@@ -183,6 +253,14 @@ export default function App() {
             onClick={() => game.takeBack()}
           >
             Take back
+          </button>
+          <button
+            type="button"
+            data-testid="hint-button"
+            disabled={hintBusy || game.turn !== 'white' || game.over}
+            onClick={() => void askHint()}
+          >
+            {hintBusy ? 'Hint…' : 'Hint'}
           </button>
         </div>
         <label className="strength-control">
