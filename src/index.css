@@ -278,16 +278,19 @@ body {
   border-color: var(--ink);
 }
 
-/* The New game and Take back controls share the engine strength
-   control's row: the row is a flex line inside .strength-bar, so it
-   adds no height of its own to the page — the board's allowance
+/* The New game, Take back and Resign controls share the engine
+   strength control's row: the row is a flex line inside .strength-bar,
+   so it adds no height of its own to the page — the board's allowance
    already accounts for the strength control — and the page never
-   grows taller than the screen. On a phone the controls wrap below
-   the strength control only when the row is too narrow for both. */
+   grows taller than the screen. The controls keep one row at every
+   width: they shrink on a narrow phone rather than wrapping below
+   the strength control, which would add a second row's height and
+   make the page scroll. */
 .game-controls {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  flex-wrap: nowrap;
 }
 
 .game-controls button {
@@ -312,16 +315,16 @@ body {
   opacity: 0.5;
 }
 
-/* The engine strength control and the New game / Take back controls
-   share one row between the board and the footer, centred as a whole.
-   The controls wrap below the strength control only on a narrow phone
-   whose width cannot hold both; every other screen keeps one row, and
+/* The engine strength control and the New game, Take back and Resign
+   controls share one row between the board and the footer, centred as
+   a whole. Every screen keeps one row — the controls shrink on a
+   narrow phone rather than wrapping below the strength control — and
    the board's allowance already counts the row's height, so the page
    never grows taller than the screen. */
 .strength-bar {
   width: 100%;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
   gap: 0.5rem;
 }
@@ -337,7 +340,8 @@ body {
 @media (max-width: 400px) {
   /* A narrow phone: the strength control's label hides and the
      controls shrink so the two share the single row it would have
-     taken. */
+     taken, and the Resign button shrinks with them: three buttons
+     beside the strength control still fit one row. */
   .strength-label {
     display: none;
   }
@@ -349,6 +353,10 @@ body {
 
   .strength-control select {
     padding: 0.125rem 0.25rem;
+  }
+
+  .game-controls {
+    gap: 0.25rem;
   }
 
   .game-controls button {
@@ -523,6 +531,85 @@ body {
 .result-close:focus-visible,
 .result-new-game:hover,
 .result-new-game:focus-visible {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+/* The Resign button sits beside the board, in the board's own column.
+   It is a plain button like the promotion choices, dimmed and inert
+   once the game is over. */
+.resign-button {
+  margin-top: 0.5rem;
+  padding: 0.375rem 1rem;
+  font: inherit;
+  font-size: 0.875rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.375rem;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.resign-button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.resign-button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* The resignation confirmation: a dim veil over the whole viewport
+   with the question panel centred on it, like the result dialog. */
+.resign-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+
+.resign-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  box-sizing: border-box;
+  width: min(90vw, 360px);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.resign-question {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.resign-confirm,
+.resign-cancel {
+  padding: 0.5rem 1.5rem;
+  font-size: 1rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.resign-confirm:hover,
+.resign-confirm:focus-visible,
+.resign-cancel:hover,
+.resign-cancel:focus-visible {
   background: rgba(128, 128, 128, 0.15);
 }
 

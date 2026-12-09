@@ -691,3 +691,77 @@ describe('take back', () => {
     expect(listener).toHaveBeenCalled()
   })
 })
+
+describe('resign', () => {
+  it('ends the game with a resignation the player gave', () => {
+    const game = new Game()
+    expect(game.resign()).toBe(true)
+    expect(game.over).toBe(true)
+    expect(game.result).toEqual({ kind: 'resignation', loser: 'white' })
+  })
+
+  it('keeps the moves played when the game is resigned', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    const before = game.fen
+    game.resign()
+    // The position stands where it was played to; only the end changed.
+    expect(game.fen).toBe(before)
+    expect(game.history.map((move) => move.san)).toEqual(['e4', 'e5'])
+  })
+
+  it('refuses a second resignation once the game is over', () => {
+    const game = new Game()
+    expect(game.resign()).toBe(true)
+    const listener = vi.fn()
+    game.subscribe(listener)
+    expect(game.resign()).toBe(false)
+    expect(listener).not.toHaveBeenCalled()
+    expect(game.result).toEqual({ kind: 'resignation', loser: 'white' })
+  })
+
+  it('refuses every move once the game is resigned', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.resign()
+    const before = game.fen
+    expect(game.move('g1', 'f3')).toBe(false)
+    expect(game.fen).toBe(before)
+  })
+
+  it('notifies subscribers when the game is resigned', () => {
+    const game = new Game()
+    const listener = vi.fn()
+    game.subscribe(listener)
+    expect(game.resign()).toBe(true)
+    expect(listener).toHaveBeenCalled()
+  })
+
+  it('opens the resigned game again with New game', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.resign()
+    expect(game.over).toBe(true)
+    game.newGame()
+    expect(game.over).toBe(false)
+    expect(game.result).toBeNull()
+    expect(game.fen).toBe(START_FEN)
+    expect(game.move('e2', 'e4')).toBe(true)
+  })
+
+  it('discards the resignation with Take back and opens the game again', () => {
+    const game = new Game()
+    game.move('e2', 'e4')
+    game.move('e7', 'e5')
+    game.resign()
+    expect(game.over).toBe(true)
+    // The take back undoes the last exchange and opens the game again.
+    expect(game.takeBack()).toBe(true)
+    expect(game.over).toBe(false)
+    expect(game.result).toBeNull()
+    // Both played moves are gone: e4 can be played again.
+    expect(game.fen).toBe(START_FEN)
+    expect(game.move('e2', 'e4')).toBe(true)
+  })
+})

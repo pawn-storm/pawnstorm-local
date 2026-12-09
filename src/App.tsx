@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
 import { MoveList } from './components/MoveList'
+import { ResignDialog } from './components/ResignDialog'
 import { useEngine } from './engine'
 import {
   DEFAULT_STRENGTH_LEVEL,
@@ -41,6 +42,11 @@ export default function App() {
   const moveCount = useSyncExternalStore(game.subscribe, () =>
     String(game.moveCount),
   )
+  // The resignation confirmation stands until the player answers it. The
+  // game ends on the player's decision, not on a move, so the position
+  // does not change when it is confirmed; the page re-renders from this
+  // state as the game ends.
+  const [confirmingResign, setConfirmingResign] = useState(false)
   // The engine must not hold the page up: the board renders first, and the
   // hook hands out the engine once its effect has created it. `null` between
   // renders means "not created yet" or "being replaced"; both show "loading".
@@ -117,6 +123,14 @@ export default function App() {
         <div className="game-controls">
           <button
             type="button"
+            data-testid="resign-button"
+            disabled={game.over}
+            onClick={() => setConfirmingResign(true)}
+          >
+            Resign
+          </button>
+          <button
+            type="button"
             data-testid="new-game-button"
             onClick={() => {
               game.newGame()
@@ -149,6 +163,15 @@ export default function App() {
           </select>
         </label>
       </div>
+      {confirmingResign && (
+        <ResignDialog
+          onResign={() => {
+            setConfirmingResign(false)
+            game.resign()
+          }}
+          onCancel={() => setConfirmingResign(false)}
+        />
+      )}
       <footer className="app-footer">
         <span data-testid="engine-status">
           {status === 'ready'

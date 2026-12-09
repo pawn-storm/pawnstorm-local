@@ -15,6 +15,7 @@ export type GameResult =
   | { kind: 'threefold-repetition' }
   | { kind: 'fifty-moves' }
   | { kind: 'insufficient-material' }
+  | { kind: 'resignation'; loser: 'white' | 'black' }
 
 /**
  * The facts about a position a finished game is read from, taken from
@@ -71,5 +72,13 @@ export function resultText(result: GameResult, playerIsWhite: boolean): string {
       return 'Draw. Fifty-move rule.'
     case 'insufficient-material':
       return 'Draw. Insufficient material.'
+    case 'resignation': {
+      // The player always holds White (phase 1), so the only resignation
+      // a player can cause is White's own: its line says the engine wins.
+      const playerLost = playerIsWhite
+        ? result.loser === 'white'
+        : result.loser === 'black'
+      return playerLost ? 'You resigned. The engine wins.' : 'The engine wins.'
+    }
   }
 }

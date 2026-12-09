@@ -539,3 +539,130 @@ describe('new game and take back controls', () => {
     }
   })
 })
+
+describe('App resignation', () => {
+  it('shows the Resign button beside the board while the game is in progress', () => {
+    engineReady()
+    render(<App />)
+    const button = screen.getByTestId('resign-button')
+    expect(button).toBeInTheDocument()
+    expect(button).toBeEnabled()
+    expect(button).toHaveTextContent('Resign')
+  })
+
+  it('opens the resignation confirmation when the Resign button is pressed', async () => {
+    engineReady()
+    render(<App />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByTestId('resign-button'))
+
+    // The confirmation is a real modal dialog holding the question and
+    // the two answers.
+    const dialog = screen.getByRole('dialog', { name: 'Resign this game?' })
+    expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByTestId('resign-confirm')).toHaveTextContent('Resign')
+    expect(screen.getByTestId('resign-cancel')).toHaveTextContent('Cancel')
+  })
+
+  it('ends the game with the resignation when the confirmation is confirmed', async () => {
+    engineReady()
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByTestId('resign-button'))
+    await user.click(screen.getByTestId('resign-confirm'))
+
+    // The result dialog opens naming the resignation, and the one-line
+    // result reads the same under the board.
+    expect(
+      screen.getByRole('dialog', { name: 'Game result' }),
+    ).toHaveTextContent('You resigned. The engine wins.')
+    expect(screen.getByTestId('game-result')).toHaveTextContent(
+      'You resigned. The engine wins.',
+    )
+    // The position stands where it was played to: the board is untouched.
+    expect(container.querySelectorAll('[data-piece]')).toHaveLength(32)
+  })
+
+  it('leaves the game unchanged when the confirmation is cancelled', async () => {
+    engineReady()
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByTestId('resign-button'))
+    await user.click(screen.getByTestId('resign-cancel'))
+
+    // The confirmation is gone and the game still goes on.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByTestId('game-result')).toBeNull()
+
+    // The player can move on: e2-e4 is played by clicking the square.
+    act(() => {
+      fireEvent.mouseDown(container.querySelector('[data-square="e2"]')!)
+      fireEvent.click(container.querySelector('[data-square="e2"]')!)
+    })
+    act(() => {
+      fireEvent.mouseDown(container.querySelector('[data-square="e4"]')!)
+      fireEvent.click(container.querySelector('[data-square="e4"]')!)
+    })
+    const moved = container
+      .querySelector('[data-square="e4"] [data-piece]')
+      ?.getAttribute('data-piece')
+    expect(moved).toBe('wP')
+  })
+
+  it('disables the Resign button once the game is over', async () => {
+    // The mate position: the player mates with Ra8# from it and the
+    // finished game must offer no further resignation.
+    const mate = '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1'
+    const before = window.location.href
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}?fen=${encodeURIComponent(mate)}`,
+    )
+    try {
+      engineReady()
+      const { container } = render(<App />)
+      const user = userEvent.setup()
+
+      await user.click(container.querySelector('[data-square="a1"]')!)
+      await user.click(container.querySelector('[data-square="a8"]')!)
+
+      // The game is over: the result dialog is up and the Resign button
+      // is disabled.
+      expect(
+        screen.getByRole('dialog', { name: 'Game result' }),
+      ).toHaveTextContent('Checkmate. You win.')
+      expect(screen.getByTestId('resign-button')).toBeDisabled()
+    } finally {
+      window.history.replaceState(null, '', before)
+    }
+  })
+
+  it('discards the resignation with New game and opens the game again', async () => {
+    engineReady()
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByTestId('resign-button'))
+    await user.click(screen.getByTestId('resign-confirm'))
+    expect(
+      screen.getByRole('dialog', { name: 'Game result' }),
+    ).toHaveTextContent('You resigned. The engine wins.')
+
+    // New game discards the finished game: the dialogs are gone, the
+    // board is back at the start and the Resign button is enabled again.
+    await user.click(screen.getByTestId('result-new-game'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByTestId('game-result')).toBeNull()
+    expect(
+      container
+        .querySelector('[data-square="e2"] [data-piece]')
+        ?.getAttribute('data-piece'),
+    ).toBe('wP')
+    expect(screen.getByTestId('resign-button')).toBeEnabled()
+  })
+})
