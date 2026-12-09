@@ -14,7 +14,12 @@
  * GitHub Pages.
  */
 
-import { DEFAULT_STRENGTH_LEVEL, goCommand, skillCommand } from './strength'
+import {
+  DEFAULT_STRENGTH_LEVEL,
+  fullStrengthSettings,
+  goCommand,
+  skillCommand,
+} from './strength'
 import { positionCommand, parseBestmove } from './uci'
 import type { UciMove } from './uci'
 
@@ -45,6 +50,14 @@ export type ChessEngine = {
   readonly ready: Promise<void>
   /** The engine's best move for the position in UCI notation. */
   bestMove(fen: string): Promise<UciMove | null>
+  /**
+   * The engine's best move at full strength whatever the selected level
+   * (PSL-19): the same search queue as `bestMove`, always at the deepest
+   * level's settings (Skill Level 20, `go depth 12`). Because the level
+   * travels inside the queued search, a full-strength hint can never
+   * change the level a running search finishes at.
+   */
+  hintMove(fen: string): Promise<UciMove | null>
   /**
    * Sets the engine's strength level (1 to 8, see `strength.ts`). The new
    * level applies from the engine's next search: a search already running
@@ -133,20 +146,23 @@ export function createEngineFrom(
     }, 0)
   }
 
-  const bestMove = async (fen: string): Promise<UciMove | null> => {
-    if (disposed) throw new Error('Engine is disposed')
-    start()
-    await ready
-    if (disposed) throw new Error('Engine is disposed')
-    const engine = worker
-    if (engine === null) throw new Error('Engine unavailable')
-    // The level is captured here, when the search is queued, not when the
-    // queued step runs: a search already running finishes at the level it
-    // started at even if the level changes before the search is reached.
-    const searchLevel = level
+  /**
+   * Queues a search for a position at the given level and resolves with
+   * its best move. The level is captured here, when the search is queued,
+   * not when the queued step runs.
+   */
+  const queueSearch = (
+    fen: string,
+    searchLevel: number,
+  ): Promise<UciMove | null> => {
     const search = searchQueue.then(
       () =>
         new Promise<UciMove | null>((resolve) => {
+          const engine = worker
+          if (engine === null) {
+            resolve(null)
+            return
+          }
           const onMessage = (event: MessageEvent): void => {
             if (typeof event.data !== 'string') return
             if (!event.data.startsWith('bestmove')) return
@@ -174,6 +190,31 @@ export function createEngineFrom(
     return search
   }
 
+  const readyForSearch = async (): Promise<boolean> => {
+    if (disposed) throw new Error('Engine is disposed')
+    start()
+    await ready
+    if (disposed) throw new Error('Engine is disposed')
+    return worker !== null
+  }
+
+  const bestMove = async (fen: string): Promise<UciMove | null> => {
+    if (!(await readyForSearch())) throw new Error('Engine unavailable')
+    return queueSearch(fen, level)
+  }
+
+  /**
+   * A hint is the same search at full strength whatever the selected
+   * level: the deepest level's settings (Skill Level 20, `go depth 12`).
+   * In test mode the search stays the repeatable fixed-depth one, so a
+   * hint the tests ask for is as predictable as any other answer.
+   */
+  const hintMove = async (fen: string): Promise<UciMove | null> => {
+    if (!(await readyForSearch())) throw new Error('Engine unavailable')
+    const full = fullStrengthSettings()
+    return queueSearch(fen, full.level)
+  }
+
   // Start loading right away so the engine is ready by the time the player
   // has made a move; a page that never asks for a move still reports a
   // status. `start()` defers the heavy part to the next tick so listeners
@@ -183,6 +224,7 @@ export function createEngineFrom(
   return {
     ready,
     bestMove,
+    hintMove,
     setStrengthLevel: (next: number) => {
       level = next
     },

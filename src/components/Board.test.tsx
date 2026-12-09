@@ -397,9 +397,11 @@ describe('Board when the game is over', () => {
 
   it('does not ask the engine for a move after the game is over', async () => {
     const bestMove = vi.fn(async () => null)
+    const hintMove = vi.fn(async () => null)
     const engine = {
       ready: Promise.resolve(),
       bestMove,
+      hintMove,
       onStatusChange: () => () => {},
       setStrengthLevel: () => {},
       dispose: () => {},
@@ -438,5 +440,53 @@ describe('Board notation', () => {
     const h1 = container.querySelector<HTMLElement>('[data-square="h1"]')!
     expect(h1.style.backgroundColor).toBe('rgb(240, 217, 181)')
     expect(styleOf(h1.querySelector('span'))?.color).toBe('rgb(47, 58, 40)')
+  })
+})
+
+describe('hint (PSL-19)', () => {
+  it('draws the arrow from the move squares in the hint colour', () => {
+    const game = new Game()
+    const { container } = render(
+      <Board
+        game={game}
+        hint={{
+          arrow: { startSquare: 'g1', endSquare: 'f3', color: '#2f7fd1' },
+          text: 'Hint: knight from g1 to f3',
+        }}
+      />,
+    )
+    // The library draws one arrowhead per arrow, named after the two
+    // squares of the move, and a path of the arrow's own colour.
+    const arrowhead = container.querySelector(
+      'marker[id*="main-board-arrowhead-"]',
+    )
+    expect(arrowhead).not.toBeNull()
+    expect(arrowhead?.querySelector('polygon')).not.toBeNull()
+  })
+
+  it('gives the hint as words beside the board', () => {
+    const game = new Game()
+    const { container } = render(
+      <Board
+        game={game}
+        hint={{
+          arrow: { startSquare: 'g1', endSquare: 'f3', color: '#2f7fd1' },
+          text: 'Hint: knight from g1 to f3',
+        }}
+      />,
+    )
+    expect(screen.getByTestId('hint-text')).toHaveTextContent(
+      'Hint: knight from g1 to f3',
+    )
+    expect(
+      container.querySelectorAll('[data-testid="hint-text"]'),
+    ).toHaveLength(1)
+  })
+
+  it('draws no arrow and no words while no hint is shown', () => {
+    const game = new Game()
+    const { container } = render(<Board game={game} />)
+    expect(container.querySelector('path[id*="main-board-arrow"]')).toBeNull()
+    expect(screen.queryByTestId('hint-text')).toBeNull()
   })
 })

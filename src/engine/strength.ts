@@ -77,13 +77,13 @@ export function goCommand(level: number): string {
 }
 
 /**
- * The UCI `go` command a search runs in a mode. Test mode keeps the fixed
- * depth 5 the repeatable answers were written against at every strength
- * level; normal mode searches at the chosen level's depth.
+ * The settings a hint is sought at whatever the strength level the
+ * player chose: the deepest level, so the hint is the engine's strongest
+ * move (Skill Level 20, `go depth 12`).
  */
-export function goCommandForMode(
-  mode: 'normal' | 'test',
-  level: number,
-): string {
-  return mode === 'test' ? 'go depth 5' : goCommand(level)
+export function fullStrengthSettings(): StrengthLevel {
+  return STRENGTH_LEVELS.reduce(
+    (best, entry) => (entry.depth >= best.depth ? entry : best),
+    STRENGTH_LEVELS[0],
+  )
 }

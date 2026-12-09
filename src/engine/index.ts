@@ -12,6 +12,7 @@ export type {
 export {
   DEFAULT_STRENGTH_LEVEL,
   STRENGTH_LEVELS,
+  fullStrengthSettings,
   skillCommand,
   strengthForLevel,
   strengthLabel,
