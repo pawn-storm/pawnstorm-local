@@ -29,6 +29,21 @@ function linkPosition(): { fen?: string; message?: string } {
   }
 }
 
+/**
+ * The "Thinking…" indicator beside the board. The element is mounted
+ * once, before the first search, and never remounted: only its text
+ * changes, and the text only ever changes when a search starts or
+ * ends. That is what keeps the live region stable, so a screen reader
+ * hears the announcement once per move instead of on every render.
+ */
+function EngineThinking({ text }: { text: string }) {
+  return (
+    <div className="engine-thinking" data-testid="engine-thinking">
+      <p role="status">{text}</p>
+    </div>
+  )
+}
+
 export default function App() {
   // The link's position is read once, at the first render, so a later
   // re-render never revisits the address.
@@ -74,6 +89,25 @@ export default function App() {
     engine?.setStrengthLevel(level)
   }, [engine, level])
 
+  // The engine searches while the player has just moved and the game
+  // still goes on: the same condition that blocks the board's input
+  // while the reply is being sought. A position with no engine, a
+  // finished game, and a position the player is reviewing to look back
+  // are never searched, so the indicator never shows for them. An
+  // engine that reported itself unavailable cannot reply either: the
+  // player's move stays played and the indicator goes with the report.
+  const engineThinking =
+    engine !== undefined &&
+    status !== 'unavailable' &&
+    game.turn !== 'white' &&
+    !game.over
+  // The text the live region announces: "Thinking…" while the engine
+  // searches, nothing otherwise. The element itself is mounted once
+  // and never remounted (see EngineThinking), so the region is asked
+  // to speak only when its text changes: once when a search starts,
+  // once when it ends, never on a plain re-render.
+  const announced = engineThinking ? 'Thinking…' : ''
+
   return (
     <div className="app">
       <header className="app-header">
@@ -105,12 +139,15 @@ export default function App() {
       </header>
       <main className="app-main">
         <div className="game-area">
-          <Board
-            game={game}
-            engine={engine ?? undefined}
-            gameId={gameId}
-            onNewGame={() => setGameId((id) => id + 1)}
-          />
+          <div className="board-wrap">
+            <Board
+              game={game}
+              engine={engine ?? undefined}
+              gameId={gameId}
+              onNewGame={() => setGameId((id) => id + 1)}
+            />
+            <EngineThinking text={announced} />
+          </div>
           <MoveList game={game} />
         </div>
         {start.message !== undefined && (
