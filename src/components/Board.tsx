@@ -62,9 +62,19 @@ export function Board({
     to: string
     square: { top: number; left: number; size: number }
   } | null>(null)
-  // Once the game is over the result dialog opens; closing it leaves the
-  // dialog dismissed and the one-line result under the board.
-  const [resultOpen, setResultOpen] = useState(true)
+  // The dialog is dismissed once per game. The dismissal is remembered
+  // with the game and the game identity it was dismissed for, so a New
+  // game that leaves the game behind clears it with the game: the next
+  // finished game opens its dialog again instead of inheriting the
+  // dismissal of a game that is no longer played.
+  const [dismissedFor, setDismissedFor] = useState<{
+    game: Game
+    gameId: number
+  } | null>(null)
+  const resultOpen =
+    dismissedFor === null ||
+    dismissedFor.game !== game ||
+    dismissedFor.gameId !== gameId
   const boardRef = useRef<HTMLDivElement>(null)
   // The Game is mutable; subscribing through useSyncExternalStore is what
   // makes an accepted move re-render the board with the new position.
@@ -407,17 +417,18 @@ export function Board({
       {resultLine !== null && resultOpen && (
         <ResultDialog
           text={resultLine}
-          onClose={() => setResultOpen(false)}
+          onClose={() => setDismissedFor({ game, gameId })}
           onNewGame={() => {
             // The dialog's New game discards the finished game (the
             // page bumps its gameId, so a pending engine reply from
-            // this game is discarded with it), clears the selection
+            // this game is discarded with it), clears the selection,
+            // the promotion and the result-dialog dismissal with it,
             // and closes this dialog with it.
             game.newGame()
             onNewGame?.()
             setSelected(null)
             setPromotion(null)
-            setResultOpen(false)
+            setDismissedFor(null)
           }}
         />
       )}

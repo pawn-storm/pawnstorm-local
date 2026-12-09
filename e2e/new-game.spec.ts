@@ -378,3 +378,35 @@ test('both controls are usable at desktop and phone sizes', async ({
     await page.close()
   }
 })
+test('the result dialog opens again for a second finished game', async ({
+  page,
+}) => {
+  await load(page, MATE)
+
+  // The first game is mated and its dialog closed with Close.
+  await clickMove(page, 'a1', 'a8')
+  const dialog = page.getByRole('dialog', { name: 'Game result' })
+  await expect(dialog).toBeAttached()
+  await page.getByTestId('result-close').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // A new game is started with the New game control beside the board:
+  // the board is back at the start and the one-line result is gone.
+  await page.getByTestId('new-game-button').click()
+  await expect(page.getByTestId('game-result')).toHaveCount(0)
+  await expect(page.locator('[data-square="e2"] [data-piece]')).toBeVisible()
+
+  // The same mate finishes the second game. The second game runs in a
+  // fresh page because the mate position is read from the link, and the
+  // second game's dialog opens again — with the New game control the
+  // first game's dialog offered.
+  await page.goto(`./?engine=test&fen=${encodeURIComponent(MATE)}`)
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 20_000 },
+  )
+  await clickMove(page, 'a1', 'a8')
+  await expect(dialog).toBeAttached()
+  await expect(dialog).toContainText('Checkmate. You win.')
+  await expect(page.getByTestId('result-new-game')).toBeVisible()
+})
