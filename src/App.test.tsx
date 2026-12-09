@@ -540,6 +540,128 @@ describe('new game and take back controls', () => {
   })
 })
 
+describe('engine thinking indicator', () => {
+  // The scripted engine's reply lands after a 20ms pause (see the
+  // vi.mock at the top of this file), so the indicator's "thinking"
+  // window is observable: it is shown right after a player's move and
+  // gone once the reply has been applied. The scripted engine's
+  // default answer, e2e4, is not a legal reply to 1.e4 (it is the
+  // answer to 1.d4, which is why it is the default), so these tests
+  // set the answer their own move needs: e7e5.
+
+  /** Presses and clicks a square, as a real pointer click does. */
+  function clickSquare(container: HTMLElement, square: string) {
+    const target = container.querySelector(`[data-square="${square}"]`)!
+    act(() => {
+      fireEvent.mouseDown(target)
+      fireEvent.click(target)
+    })
+  }
+
+  it('reserves the indicator beside the board before the first search', () => {
+    engineReady()
+    const { container } = render(<App />)
+    // The indicator is mounted from the first render, before any move,
+    // so its space is reserved and nothing on the page can shift when
+    // the first search starts.
+    const indicator = screen.getByTestId('engine-thinking')
+    expect(indicator).toBeInTheDocument()
+    // No search has run: nothing says the engine is thinking.
+    expect(indicator).not.toHaveTextContent('Thinking…')
+    // It sits beside the board, in the same column as it.
+    const column = container.querySelector('.board-wrap')
+    expect(column).toContainElement(indicator)
+  })
+
+  it('shows the indicator while the engine searches and hides it once the reply lands', async () => {
+    engineReady()
+    engineBestMove.mockReturnValue('e7e5')
+    const { container } = render(<App />)
+    const indicator = screen.getByTestId('engine-thinking')
+
+    // The player's move is on the board and the engine is searching:
+    // the indicator is shown.
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    await vi.waitFor(() => expect(indicator).toHaveTextContent('Thinking…'))
+
+    // The reply lands and the indicator disappears with it.
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-square="e5"] [data-piece]'),
+      ).not.toBeNull(),
+    )
+    await vi.waitFor(() => expect(indicator).not.toHaveTextContent('Thinking…'))
+  })
+
+  it('announces the search through a live region that is not remounted', async () => {
+    engineReady()
+    engineBestMove.mockReturnValue('e7e5')
+    const { container } = render(<App />)
+    const indicator = screen.getByTestId('engine-thinking')
+    const region = indicator.querySelector('[role="status"]')
+    expect(region).not.toBeNull()
+
+    // The player's move starts the search; the live region gains its
+    // text and is announced.
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    await vi.waitFor(() => expect(region).toHaveTextContent('Thinking…'))
+
+    // A re-render that is not a new search (choosing the strength
+    // level) re-renders the page but keeps the very same live-region
+    // node: it is not remounted, so a screen reader hears the
+    // announcement once per move, not on every render.
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByTestId('strength-select'), '8')
+    expect(indicator.querySelector('[role="status"]')).toBe(region)
+
+    // The search ends with the reply and the indicator goes quiet
+    // again; the node is still the same one.
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-square="e5"] [data-piece]'),
+      ).not.toBeNull(),
+    )
+    await vi.waitFor(() => expect(indicator).not.toHaveTextContent('Thinking…'))
+    expect(indicator.querySelector('[role="status"]')).toBe(region)
+  })
+
+  it('stops the indicator when the engine cannot reply', async () => {
+    // The engine fails the search: bestMove rejects and the engine
+    // reports itself unavailable, so the player's move stays played,
+    // the page says the engine cannot reply, and the indicator goes.
+    engineReady()
+    vi.mocked(engineBestMove).mockImplementation(() =>
+      Promise.reject(new Error('Engine unavailable')),
+    )
+    onStatusChange.mockImplementation((listener) => {
+      listener('unavailable')
+      return () => {}
+    })
+    const { container } = render(<App />)
+    const indicator = screen.getByTestId('engine-thinking')
+
+    // The engine was never ready, so it never searched: with no
+    // engine to answer, the indicator stays quiet from the first
+    // render on.
+    expect(indicator).not.toHaveTextContent('Thinking…')
+    expect(screen.getByTestId('engine-status')).toHaveTextContent(
+      'Engine unavailable',
+    )
+
+    // The player's move is played and the page stays in that state:
+    // the move stays on the board and the indicator never lights up.
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(
+      container.querySelector('[data-square="e4"] [data-piece]'),
+    ).not.toBeNull()
+    expect(indicator).not.toHaveTextContent('Thinking…')
+  })
+})
+
 describe('App resignation', () => {
   it('shows the Resign button beside the board while the game is in progress', () => {
     engineReady()

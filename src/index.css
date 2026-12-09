@@ -172,6 +172,44 @@ body {
   gap: 1rem;
 }
 
+/* The board with its indicator below it: one column of the game area.
+   The indicator is taken out of the flow and sits in the gap the page
+   already leaves below the board, so the column is exactly as tall as
+   the board and the indicator costs the page no height: showing or
+   hiding it never moves the board and never grows the page. */
+.board-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* The "Thinking…" indicator beside the board. Its space is reserved
+   before the first search: the element is always mounted and keeps
+   its line height whether or not it is visible, so showing or hiding
+   it never moves the board or anything else on the page. */
+.engine-thinking {
+  /* Out of the flow: the row is placed in the space the game area
+     already leaves below the board, so it costs the page no height. */
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 0.25rem;
+  min-height: 1.5em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.engine-thinking p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
 @media (min-width: 901px), (max-height: 500px) {
   .game-area {
     flex-direction: row;
@@ -196,16 +234,18 @@ body {
 @media (min-width: 901px) {
   .move-list {
     width: 220px;
-    max-height: min(560px, calc(100dvh - 137px));
+    max-height: min(560px, calc(100dvh - 161px));
   }
 }
 
 @media (max-height: 500px) {
   /* The phone in landscape: the list sits beside the board, both
-     limited so the whole game fits without scrolling. */
+     limited so the whole game fits without scrolling. The indicator's
+     row is subtracted from the same budget the board uses, so the
+     page never grows taller than the screen because of the indicator. */
   .move-list {
     width: min(100%, 220px);
-    max-height: calc(100dvh - 137px);
+    max-height: calc(100dvh - 161px);
   }
 }
 
@@ -383,12 +423,23 @@ body {
   /* Square, capped at 560px, and limited by the viewport width. On
      viewports where the board's width would not be the limit, also
      limited by the height left below the header and above the footer
-     (page chrome, the New game and Take back controls, and the engine
-     strength control), so the page never grows taller than the screen. */
+     (page chrome, the New game and Take back controls, the engine
+     strength control, and the "Thinking…" indicator's own reserved
+     row below the board), so the page never grows taller than the
+     screen. */
   width: min(100%, 560px);
 
   @media (max-height: 500px) {
-    width: min(100%, 560px, calc(100dvh - 137px));
+    width: min(100%, 560px, calc(100dvh - 161px));
+  }
+
+  /* The board and the indicator share one column of the game area;
+     the column's height is the board's height alone, because the
+     indicator is taken out of the flow. The board's own allowance
+     gives the row its 1.5rem, so the page never grows taller than
+     the screen because of the indicator. */
+  @media (min-width: 901px), (max-width: 900px) and (min-height: 501px) {
+    width: min(100%, 560px, calc(100dvh - 161px));
   }
 }
 
