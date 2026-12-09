@@ -98,5 +98,19 @@ describe('gameResult', () => {
     expect(resultText({ kind: 'insufficient-material' }, true)).toBe(
       'Draw. Insufficient material.',
     )
+    // A resignation: the player holds White, so White resigning is the
+    // player's own and reads as a loss; Black resigning is the engine's.
+    expect(resultText({ kind: 'resignation', loser: 'white' }, true)).toBe(
+      'You resigned. The engine wins.',
+    )
+    expect(resultText({ kind: 'resignation', loser: 'black' }, true)).toBe(
+      'The engine wins.',
+    )
+    expect(resultText({ kind: 'resignation', loser: 'white' }, false)).toBe(
+      'The engine wins.',
+    )
+    expect(resultText({ kind: 'resignation', loser: 'black' }, false)).toBe(
+      'You resigned. The engine wins.',
+    )
   })
 })

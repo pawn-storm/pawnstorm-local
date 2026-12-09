@@ -116,6 +116,9 @@ export function Board({
         if (
           cancelled ||
           move === null ||
+          // A resignation that landed while the engine searched ended the
+          // game: the move it was thinking about is discarded.
+          game.over ||
           game.turn !== 'black' ||
           `${gameId}:${game.getSnapshot()}` !== tag
         )

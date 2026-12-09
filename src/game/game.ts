@@ -26,6 +26,15 @@ export class Game {
   private listeners = new Set<() => void>()
 
   /**
+   * The resignation that ended the game, or `null` while it has not been
+   * resigned: the player pressed Resign and confirmed, and the game is
+   * over on that decision rather than on a position verdict. Kept apart
+   * from the position so the moves played still stand and a New game or
+   * a Take back can open the game again.
+   */
+  private resigned: GameResult | null = null
+
+  /**
    * Whether the game was already over when it opened: the position the
    * link gave is itself a mate or a draw (the story's stalemate and
    * insufficient material positions). A dead-but-playable opening — a
@@ -105,13 +114,14 @@ export class Game {
    * (a lone king and a pawn, say) is a game to play, not a finished one.
    */
   get result(): GameResult | null {
+    if (this.resigned !== null) return this.resigned
     if (this.reviewing) return null
     if (this.moveCount === 0)
       return this.openedOver ? this.readResult(this.live) : null
     return this.readResult(this.live)
   }
 
-  /** Whether the game has ended, in checkmate or a draw. */
+  /** Whether the game has ended, in checkmate, a draw or a resignation. */
   get over(): boolean {
     return this.result !== null
   }
@@ -166,6 +176,27 @@ export class Game {
 
   /** The shown position, in the shape React needs for re-rendering. */
   getSnapshot = (): string => this.fen
+
+  /**
+   * Ends the game by resignation: the player always holds White in the
+   * phase-1 game, so the resignation is White's and the engine wins.
+   * The moves played stand — the game ends where it was played to — and
+   * a New game or a Take back can still open it again. The game ends on
+   * the player's decision rather than on a move, so the position does
+   * not change and the board is told of the end through the result the
+   * game now carries. Returns whether the game was still playable and
+   * has now ended by resignation; once the game is over there is
+   * nothing to resign and nothing changes.
+   */
+  resign(): boolean {
+    if (this.over) return false
+    this.resigned = { kind: 'resignation', loser: 'white' }
+    // The game ends at the live position: a review of the earlier game
+    // is discarded with the rest of the play.
+    this.viewIndex = null
+    this.notify()
+    return true
+  }
 
   /**
    * Registers a listener called after every accepted move and after every
@@ -267,17 +298,23 @@ export class Game {
   /**
    * Puts the position back to a game to be played, starting from
    * `fen`: the normal opening position unless one is given. Every move
-   * played and every step-back review is discarded, the game is open
-   * again — a new game discards a finished one, a mate and a draw
-   * included — and a listener is notified. Pressing New game on a game
-   * that is already the untouched opening changes nothing and notifies
-   * no one.
+   * played, every resignation and every step-back review is discarded,
+   * the game is open again — a new game discards a finished one, a mate,
+   * a draw and a resignation included — and a listener is notified.
+   * Pressing New game on a game that is already the untouched opening
+   * and was never resigned changes nothing and notifies no one.
    */
   newGame(fen?: string): void {
     const fresh = new Chess(fen)
-    if (fresh.fen() === this.live.fen() && this.viewIndex === null) return
+    if (
+      fresh.fen() === this.live.fen() &&
+      this.viewIndex === null &&
+      this.resigned === null
+    )
+      return
     this.live = fresh
     this.viewIndex = null
+    this.resigned = null
     this.notify()
   }
 
@@ -286,8 +323,9 @@ export class Game {
    * the player's move before it — and returns to the live position, so
    * the player is on the move again. With nothing played there is
    * nothing to undo and nothing changes; after the mate of an ended
-   * game the position before the player's last move is playable again.
-   * Returns whether a move was undone.
+   * game the position before the player's last move is playable again,
+   * and a resignation is discarded with it: a take back opens the game
+   * again. Returns whether a move was undone.
    */
   takeBack(): boolean {
     const history = this.live.history()
@@ -297,8 +335,10 @@ export class Game {
     // player is on the move again, and the game continues from here.
     if (this.live.history().length > 0) this.live.undo()
     // The take back lands on the live position: a review of the earlier
-    // game is discarded with it.
+    // game is discarded with it, and so is a resignation — the game is
+    // open again.
     this.viewIndex = null
+    this.resigned = null
     this.notify()
     return true
   }
