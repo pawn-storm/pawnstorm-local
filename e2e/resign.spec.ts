@@ -152,3 +152,129 @@ test('the resignation is visible to assistive technology through the accessible 
   await expect(result).toHaveAttribute('role', 'status')
   await expect(result).toContainText('You resigned. The engine wins.')
 })
+
+test('no piece can be moved once the game is resigned', async ({ page }) => {
+  await page.goto('./?engine=test')
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 20_000 },
+  )
+
+  // Resign and confirm: the game is over.
+  await page.getByTestId('resign-button').click()
+  await page.getByTestId('resign-confirm').click()
+  await expect(page.getByTestId('game-result')).toContainText(
+    'You resigned. The engine wins.',
+  )
+
+  // Close the result dialog, then try to move: the pawn stays on e2 and
+  // nothing changes on the board.
+  await page.getByTestId('result-close').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await clickMove(page, 'e2', 'e4')
+  expect(
+    await page.evaluate(() =>
+      document
+        .querySelector('[data-square="e2"] [data-piece]')
+        ?.getAttribute('data-piece'),
+    ),
+  ).toBe('wP')
+  expect(
+    await page.evaluate(
+      () =>
+        document
+          .querySelector('[data-square="e4"] [data-piece]')
+          ?.getAttribute('data-piece') ?? '',
+    ),
+  ).toBe('')
+})
+
+test('a pending engine reply is discarded when the game is resigned', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const hook = window as unknown as Record<string, unknown>
+    hook.pawnstormEngine = {
+      ready: Promise.resolve(),
+      // The answer is held until the test releases it.
+      bestMove: async () => {
+        const scripted = (
+          window as unknown as {
+            pawnstormScripted?: { release: (() => void) | null }
+          }
+        ).pawnstormScripted
+        await new Promise<void>((resolve) => {
+          if (scripted !== undefined) scripted.release = resolve
+        })
+        return 'e7e5'
+      },
+      onStatusChange: (listener: (status: string) => void) => {
+        listener('ready')
+        return () => {}
+      },
+      setStrengthLevel: () => {},
+      dispose: () => {},
+    }
+    hook.pawnstormScripted = { release: null }
+  })
+  await page.goto('./?engine=test')
+  await expect(page.getByTestId('engine-status')).toHaveText(
+    'Engine ready · level 3',
+    { timeout: 20_000 },
+  )
+
+  // 1.e4 is played; the engine holds its answer while the player resigns
+  // and the answer is released afterwards.
+  await clickMove(page, 'e2', 'e4')
+  await page.getByTestId('resign-button').click()
+  await page.getByTestId('resign-confirm').click()
+  await page.evaluate(() => {
+    const scripted = (
+      window as unknown as {
+        pawnstormScripted?: { release: (() => void) | null }
+      }
+    ).pawnstormScripted
+    scripted?.release?.()
+  })
+
+  // The engine's move never landed: no Black piece has moved, the board
+  // shows White's e4 pawn, and the result is the resignation.
+  await expect(page.locator('[data-square="e5"] [data-piece]')).toHaveCount(0)
+  await expect(page.locator('[data-square="e7"] [data-piece]')).toBeVisible()
+  await expect(page.getByTestId('game-result')).toContainText(
+    'You resigned. The engine wins.',
+  )
+})
+
+test('the confirmation dialog fits at 1280x800 and 390x844', async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto('./?engine=test')
+    await expect(page.getByTestId('engine-status')).toHaveText(
+      'Engine ready · level 3',
+      { timeout: 20_000 },
+    )
+
+    await page.getByTestId('resign-button').click()
+    const dialog = page.getByTestId('resign-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toBeAttached()
+
+    // The dialog is fully inside the viewport: no clipping at either size.
+    const box = (await dialog.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+
+    // Both answers are on screen and usable.
+    await expect(page.getByTestId('resign-confirm')).toBeVisible()
+    await expect(page.getByTestId('resign-cancel')).toBeVisible()
+  }
+})
