@@ -690,6 +690,50 @@ describe('take back', () => {
     game.takeBack()
     expect(listener).toHaveBeenCalled()
   })
+
+  describe('when the player holds Black', () => {
+    it('undoes the engine reply and the player move, leaving Black to move', () => {
+      const game = new Game()
+      game.move('e2', 'e4') // the engine opens as White
+      game.move('e7', 'e5') // the player
+      game.move('g1', 'f3') // the engine's reply
+      expect(game.takeBack(false)).toBe(true)
+      expect(game.history.map((m) => m.san)).toEqual(['e4'])
+      expect(game.turn).toBe('black')
+    })
+
+    it('undoes only the player move while the engine has not replied', () => {
+      const game = new Game()
+      game.move('e2', 'e4')
+      game.move('e7', 'e5')
+      expect(game.takeBack(false)).toBe(true)
+      expect(game.history.map((m) => m.san)).toEqual(['e4'])
+      expect(game.turn).toBe('black')
+    })
+
+    it('has nothing to take back when only the engine has moved', () => {
+      const game = new Game()
+      game.move('e2', 'e4')
+      const listener = vi.fn()
+      game.subscribe(listener)
+      expect(game.takeBack(false)).toBe(false)
+      expect(game.history.map((m) => m.san)).toEqual(['e4'])
+      expect(listener).not.toHaveBeenCalled()
+    })
+  })
+
+  it('undoes only the player move as White while the engine has not replied', () => {
+    // A link position with Black to move: the engine (Black) replied,
+    // the player (White) moved, and the engine is still thinking.
+    const game = new Game(
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    )
+    game.move('e7', 'e6')
+    game.move('d2', 'd4')
+    expect(game.takeBack()).toBe(true)
+    expect(game.history.map((m) => m.san)).toEqual(['e6'])
+    expect(game.turn).toBe('white')
+  })
 })
 
 describe('resign', () => {
@@ -763,5 +807,18 @@ describe('resign', () => {
     // Both played moves are gone: e4 can be played again.
     expect(game.fen).toBe(START_FEN)
     expect(game.move('e2', 'e4')).toBe(true)
+  })
+
+  it('records the resigning side when the player holds Black', () => {
+    // A player holding Black resigns their own side: the engine wins.
+    const game = new Game()
+    expect(game.resign(false)).toBe(true)
+    expect(game.result).toEqual({ kind: 'resignation', loser: 'black' })
+  })
+
+  it('still refuses a second resignation once the game is over', () => {
+    const game = new Game()
+    expect(game.resign(false)).toBe(true)
+    expect(game.resign(false)).toBe(false)
   })
 })

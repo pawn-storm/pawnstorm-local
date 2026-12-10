@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
+import { ColorPicker } from './components/ColorPicker'
 import { MoveList } from './components/MoveList'
 import { ResignDialog } from './components/ResignDialog'
 import { useEngine } from './engine'
@@ -11,7 +12,7 @@ import {
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
 import { hintArrowFor, hintTextFor } from './game/hint'
-import { linkPositionFrom } from './game/position'
+import { linkColorFrom, linkPositionFrom } from './game/position'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
@@ -63,6 +64,27 @@ export default function App() {
   // does not change when it is confirmed; the page re-renders from this
   // state as the game ends.
   const [confirmingResign, setConfirmingResign] = useState(false)
+  // The colour the player plays: White unless the link asks for Black.
+  const [playerColor, setPlayerColor] = useState<'white' | 'black'>(() =>
+    linkColorFrom(window.location.search),
+  )
+  // The colour picker stands while a new game waits for the colour the
+  // player wants to play; the New game button opens it rather than
+  // starting a game straight away.
+  const [pickingColor, setPickingColor] = useState(false)
+  // Which way the board faces, kept apart from the colour the player
+  // plays: the Flip board button turns the board around at any time, and
+  // a new game opens the board facing the player's own side.
+  const [boardOrientation, setBoardOrientation] = useState<'white' | 'black'>(
+    () => playerColor,
+  )
+  // Take back undoes the player's own last move, so it waits for one: as
+  // Black, the engine's opening alone leaves nothing to take back.
+  const playerHasMoved =
+    moveCount !== '0' &&
+    game.history.some(
+      (move) => move.color === (playerColor === 'white' ? 'w' : 'b'),
+    )
   // The engine must not hold the page up: the board renders first, and the
   // hook hands out the engine once its effect has created it. `null` between
   // renders means "not created yet" or "being replaced"; both show "loading".
@@ -113,7 +135,7 @@ export default function App() {
   const engineThinking =
     engine !== undefined &&
     status !== 'unavailable' &&
-    game.turn !== 'white' &&
+    game.turn !== playerColor &&
     !game.over
   // The text the live region announces: "Thinking…" while the engine
   // searches, nothing otherwise. The element itself is mounted once
@@ -143,7 +165,7 @@ export default function App() {
    * dropped.
    */
   const askHint = async (): Promise<void> => {
-    if (engine === null || hintBusy || game.turn !== 'white' || game.over)
+    if (engine === null || hintBusy || game.turn !== playerColor || game.over)
       return
     const fen = game.fen
     const gameIdAtAsk = gameId
@@ -207,6 +229,8 @@ export default function App() {
           <div className="board-wrap">
             <Board
               game={game}
+              playerColor={playerColor}
+              orientation={boardOrientation}
               engine={engine ?? undefined}
               gameId={gameId}
               hint={
@@ -214,11 +238,24 @@ export default function App() {
                   ? { arrow, text: hintWords }
                   : null
               }
-              onNewGame={() => setGameId((id) => id + 1)}
+              onNewGame={(color) => {
+                // A new game from the result dialog keeps the colour the
+                // player chose and opens the board facing their side.
+                setPlayerColor(color)
+                setBoardOrientation(color)
+                setGameId((id) => id + 1)
+              }}
             />
             <EngineThinking text={announced} />
           </div>
-          <MoveList game={game} />
+          <MoveList
+            game={game}
+            onFlipBoard={() =>
+              setBoardOrientation((current) =>
+                current === 'white' ? 'black' : 'white',
+              )
+            }
+          />
         </div>
         {start.message !== undefined && (
           <p className="fen-message" data-testid="fen-message" role="status">
@@ -239,25 +276,22 @@ export default function App() {
           <button
             type="button"
             data-testid="new-game-button"
-            onClick={() => {
-              game.newGame()
-              setGameId((id) => id + 1)
-            }}
+            onClick={() => setPickingColor(true)}
           >
             New game
           </button>
           <button
             type="button"
             data-testid="take-back-button"
-            disabled={moveCount === '0'}
-            onClick={() => game.takeBack()}
+            disabled={!playerHasMoved}
+            onClick={() => game.takeBack(playerColor === 'white')}
           >
             Take back
           </button>
           <button
             type="button"
             data-testid="hint-button"
-            disabled={hintBusy || game.turn !== 'white' || game.over}
+            disabled={hintBusy || game.turn !== playerColor || game.over}
             onClick={() => void askHint()}
           >
             {hintBusy ? 'Hint…' : 'Hint'}
@@ -282,9 +316,24 @@ export default function App() {
         <ResignDialog
           onResign={() => {
             setConfirmingResign(false)
-            game.resign()
+            game.resign(playerColor === 'white')
           }}
           onCancel={() => setConfirmingResign(false)}
+        />
+      )}
+      {pickingColor && (
+        <ColorPicker
+          value={playerColor}
+          onChoose={(color) => {
+            // The choice is made in the browser: the new game starts on
+            // it with the board facing the player's side, no reload.
+            setPickingColor(false)
+            setPlayerColor(color)
+            setBoardOrientation(color)
+            game.newGame()
+            setGameId((id) => id + 1)
+          }}
+          onCancel={() => setPickingColor(false)}
         />
       )}
       <footer className="app-footer">

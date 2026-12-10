@@ -26,9 +26,20 @@ import { ResultDialog } from './ResultDialog'
 
 export type BoardProps = {
   game: Game
+  /**
+   * Which colour the player holds. The board accepts the player's moves
+   * on this side's turn only, and the engine replies whenever it is the
+   * other side's turn. Defaults to White.
+   */
+  playerColor?: 'white' | 'black'
+  /**
+   * Which way the board faces: the side at the bottom. Independent of
+   * the colour the player plays — flipping the board changes nothing
+   * about who moves which pieces.
+   */
   orientation?: 'white' | 'black'
   /**
-   * The engine the board asks for its reply after an accepted player move.
+   * The engine the board asks for its reply after the player's move.
    * Without one the board never replies to a move.
    */
   engine?: ChessEngine
@@ -42,7 +53,7 @@ export type BoardProps = {
    * Called after a New game started from the result dialog, so the page
    * can bump its own record of which game is being played.
    */
-  onNewGame?: () => void
+  onNewGame?: (color: 'white' | 'black') => void
   /**
    * The hint to show: the arrow from the piece to the square of the
    * engine's best move, and the words it is also given as, for a screen
@@ -54,6 +65,7 @@ export type BoardProps = {
 
 export function Board({
   game,
+  playerColor = 'white',
   orientation = 'white',
   engine,
   gameId = 0,
@@ -88,15 +100,20 @@ export function Board({
   // The Game is mutable; subscribing through useSyncExternalStore is what
   // makes an accepted move re-render the board with the new position.
   const fen = useSyncExternalStore(game.subscribe, game.getSnapshot)
+  // The engine's side: the colour the player does not hold. The engine
+  // replies whenever it is the engine's turn, whichever colour that is.
+  const engineColor: 'white' | 'black' =
+    playerColor === 'white' ? 'black' : 'white'
   // While the engine searches for its reply, player input is blocked: the
   // board is only interactive on the player's turn and only between the
   // engine's searches.
-  const thinking = engine !== undefined && game.turn !== 'white'
+  const thinking = engine !== undefined && game.turn !== playerColor
 
-  // After an accepted player move, ask the engine for a Black move and play
-  // it through the same Game code, so the rules stay in one place. The move
-  // is applied only when it is still Black's turn: a fast remount or a
-  // position where the game is over must not get a stale reply.
+  // After an accepted player move, ask the engine for a move of its own
+  // and play it through the same Game code, so the rules stay in one
+  // place. The move is applied only when it is still the engine's turn:
+  // a fast remount or a position where the game is over must not get a
+  // stale reply.
   //
   // fen is read from the board's own subscription, not from the mutable
   // Game: a move can land after the render (a queued click), and the
@@ -110,7 +127,7 @@ export function Board({
   // the reply no longer belongs to, and the reply is discarded without
   // ever reaching the board or the move list.
   useEffect(() => {
-    if (engine === undefined || game.turn !== 'black') return
+    if (engine === undefined || game.turn !== engineColor) return
     // The engine is asked only about the live position: while the player
     // reviews an earlier one, a reply to it belongs to no position shown.
     if (game.reviewing) return
@@ -121,6 +138,8 @@ export function Board({
     const tag = `${gameId}:${fen}`
     const reply = async (): Promise<void> => {
       try {
+        // When the engine opens the game as White it may still be
+        // loading: bestMove waits until it is ready rather than refusing.
         const move = await engine.bestMove(fen)
         if (
           cancelled ||
@@ -128,12 +147,12 @@ export function Board({
           // A resignation that landed while the engine searched ended the
           // game: the move it was thinking about is discarded.
           game.over ||
-          game.turn !== 'black' ||
+          game.turn !== engineColor ||
           `${gameId}:${game.getSnapshot()}` !== tag
         )
           return
-        // The move is applied only when it is still Black's turn: a fast
-        // remount or a finished game must not get a stale reply. The
+        // The move is applied only when it is still the engine's turn: a
+        // fast remount or a finished game must not get a stale reply. The
         // UCI move can carry a promotion letter (e7e8q); Game.move reads
         // the promotion itself.
         game.move(move.slice(0, 2), move.slice(2, 4), move.slice(4))
@@ -147,19 +166,19 @@ export function Board({
     return () => {
       cancelled = true
     }
-  }, [engine, fen, game, gameId])
+  }, [engine, fen, game, gameId, engineColor])
 
   // The effect and the event handlers below consult the turn through the
   // Game itself, never a captured value: a queued click must be refused at
   // the moment it lands, after the engine has replied.
   const select = useCallback(
     (square: string) => {
-      if (game.turn !== 'white') return
+      if (game.turn !== playerColor) return
       // Once the game is over no piece moves, so nothing is selected.
       if (game.over) return
       setSelected(game.legalTargets(square).length > 0 ? square : null)
     },
-    [game],
+    [game, playerColor],
   )
 
   /**
@@ -181,7 +200,7 @@ export function Board({
    */
   const offerOrMove = useCallback(
     (from: string, to: string): boolean => {
-      if (game.turn !== 'white') return false
+      if (game.turn !== playerColor) return false
       // The board refuses to move once the game is over, the same way
       // Game.move does.
       if (game.over) return false
@@ -197,7 +216,7 @@ export function Board({
       setSelected(null)
       return moved
     },
-    [game, measureSquare],
+    [game, measureSquare, playerColor],
   )
 
   const handlePieceDragBegin = useCallback(
@@ -328,7 +347,8 @@ export function Board({
   // The game's end: null while the game goes on, the result's line when
   // it has ended (the game decides it, from the live position).
   const result = game.result
-  const resultLine = result === null ? null : resultText(result, true)
+  const resultLine =
+    result === null ? null : resultText(result, playerColor === 'white')
 
   // The data-highlight attribute on the inner div is the test hook.
   // react-chessboard renders the highlight styles from squareStyles on
@@ -452,7 +472,7 @@ export function Board({
             // the promotion and the result-dialog dismissal with it,
             // and closes this dialog with it.
             game.newGame()
-            onNewGame?.()
+            onNewGame?.(playerColor)
             setSelected(null)
             setPromotion(null)
             setDismissedFor(null)

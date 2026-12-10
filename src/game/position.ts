@@ -23,3 +23,16 @@ export function linkPositionFrom(search: string): LinkPosition {
     ? { ok: true, fen }
     : { ok: false, reason: 'invalid' }
 }
+
+/**
+ * The colour the page's `color` URL parameter asks the player to play,
+ * read once from `search`: `black` only for exactly `color=black`, White
+ * for anything else or no parameter. With `fen`, a link can open a
+ * position for the player to play as Black, such as a Black promotion
+ * that is impractical to reach by playing to it.
+ */
+export function linkColorFrom(search: string): 'white' | 'black' {
+  return new URLSearchParams(search).get('color') === 'black'
+    ? 'black'
+    : 'white'
+}
