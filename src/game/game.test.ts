@@ -19,6 +19,13 @@ describe('Game', () => {
     expect(game.legalTargets('e7')).toEqual([])
   })
 
+  it('reports the position the game opened from', () => {
+    const plain = new Game()
+    expect(plain.startFen).toBeUndefined()
+    const fromLink = new Game('k7/4P3/8/8/8/8/8/4K3 w - - 0 1')
+    expect(fromLink.startFen).toBe('k7/4P3/8/8/8/8/8/4K3 w - - 0 1')
+  })
+
   it('accepts a legal move', () => {
     const game = new Game()
     expect(game.move('e2', 'e4')).toBe(true)

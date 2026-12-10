@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
 import { MoveList } from './components/MoveList'
 import { ResignDialog } from './components/ResignDialog'
+import { StartPositionDialog } from './components/StartPositionDialog'
 import { useEngine } from './engine'
 import {
   DEFAULT_STRENGTH_LEVEL,
@@ -11,10 +12,28 @@ import {
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
 import { hintArrowFor, hintTextFor } from './game/hint'
+import { gamePgn } from './game/pgn'
 import { linkPositionFrom } from './game/position'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
+
+/**
+ * Saves `text` as a `pawnstorm.pgn` file. The link is built in memory
+ * and dropped after the click, so nothing is left behind.
+ */
+function savePgnFile(text: string): void {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: 'application/x-chess-pgn' }),
+  )
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'pawnstorm.pgn'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 
 /**
  * The link's position, read once when the page loads: the position to start
@@ -49,7 +68,7 @@ export default function App() {
   // The link's position is read once, at the first render, so a later
   // re-render never revisits the address.
   const [start] = useState(linkPosition)
-  const [game] = useState(() => new Game(start.fen))
+  const [game, setGame] = useState(() => new Game(start.fen))
   // Bumped each time a new game starts, so the board's pending engine
   // reply can tell the game the player left from the one below.
   const [gameId, setGameId] = useState(0)
@@ -63,6 +82,13 @@ export default function App() {
   // does not change when it is confirmed; the page re-renders from this
   // state as the game ends.
   const [confirmingResign, setConfirmingResign] = useState(false)
+  // The "Start from position" dialog stands while the player pastes a
+  // FEN into it; the game changes only once a valid one is started from.
+  const [pastingPosition, setPastingPosition] = useState(false)
+  // What the Copy PGN control last said, or null before it was pressed:
+  // "copied" once the clipboard holds the game, or "failed" when the
+  // browser refused it.
+  const [copyState, setCopyState] = useState<'copied' | 'failed' | null>(null)
   // The engine must not hold the page up: the board renders first, and the
   // hook hands out the engine once its effect has created it. `null` between
   // renders means "not created yet" or "being replaced"; both show "loading".
@@ -164,6 +190,42 @@ export default function App() {
     }
   }
 
+  /** The PGN of the game so far: its moves, its result, its start. */
+  const currentPgn = (): string =>
+    gamePgn(
+      game.history.map((move) => move.san),
+      game.result,
+      game.startFen,
+    )
+
+  /** Saves the game so far as a `pawnstorm.pgn` file. */
+  const downloadPgn = (): void => {
+    savePgnFile(currentPgn())
+  }
+
+  /** Copies the game so far to the clipboard and says so. */
+  const copyPgn = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(currentPgn())
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+  }
+
+  /**
+   * Starts a new game from the pasted position. A new game is held in
+   * its own state, not the one being left: the page's record of which
+   * game is played is bumped, so a pending engine reply from the game
+   * being left is discarded, and when the position is Black to move
+   * the board's own effect asks the engine to move first.
+   */
+  const startFromFen = (fen: string): void => {
+    setPastingPosition(false)
+    setGame(new Game(fen))
+    setGameId((id) => id + 1)
+  }
+
   const arrow =
     shownHint === null || shownHint.move === null
       ? null
@@ -225,6 +287,13 @@ export default function App() {
             {start.message}
           </p>
         )}
+        {copyState !== null && (
+          <p className="copy-message" data-testid="copy-message" role="status">
+            {copyState === 'copied'
+              ? 'The game is copied to the clipboard.'
+              : 'The game could not be copied.'}
+          </p>
+        )}
       </main>
       <div className="strength-bar">
         <div className="game-controls">
@@ -262,6 +331,27 @@ export default function App() {
           >
             {hintBusy ? 'Hint…' : 'Hint'}
           </button>
+          <button
+            type="button"
+            data-testid="download-pgn-button"
+            onClick={downloadPgn}
+          >
+            Download PGN
+          </button>
+          <button
+            type="button"
+            data-testid="copy-pgn-button"
+            onClick={() => void copyPgn()}
+          >
+            Copy PGN
+          </button>
+          <button
+            type="button"
+            data-testid="start-position-button"
+            onClick={() => setPastingPosition(true)}
+          >
+            Start from position
+          </button>
         </div>
         <label className="strength-control">
           <span className="strength-label">Engine strength</span>
@@ -285,6 +375,13 @@ export default function App() {
             game.resign()
           }}
           onCancel={() => setConfirmingResign(false)}
+        />
+      )}
+      {pastingPosition && (
+        <StartPositionDialog
+          initialFen={start.fen}
+          onStart={startFromFen}
+          onCancel={() => setPastingPosition(false)}
         />
       )}
       <footer className="app-footer">
