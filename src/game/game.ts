@@ -35,6 +35,33 @@ export class Game {
   private resigned: GameResult | null = null
 
   /**
+   * Where the game came from: the position it was opened from and the
+   * moves replayed onto it. A restored game carries both so the page can
+   * write the same save back after the next change; they never feed the
+   * rules. A new game writes them again from its own start.
+   */
+  private originFen: string
+  private originMoves: string[]
+
+  /**
+   * How the game ended when it was rebuilt from a save (PSL-20): the
+   * result the save carried, or the position's own verdict when the save
+   * held none. `undefined` while the game was built by the ordinary
+   * constructor and never restored.
+   */
+  private savedResult?: GameResult | null
+
+  /**
+   * Whether the game was rebuilt from a save (PSL-20) rather than built
+   * by the ordinary constructor: the board reads this to keep the result
+   * dialog shut on a game opened from a save, whose ending the save
+   * already carried.
+   */
+  get restored(): boolean {
+    return this.savedResult !== undefined
+  }
+
+  /**
    * Whether the game was already over when it opened: the position the
    * link gave is itself a mate or a draw (the story's stalemate and
    * insufficient material positions). A dead-but-playable opening — a
@@ -49,6 +76,8 @@ export class Game {
    */
   constructor(fen?: string) {
     this.live = new Chess(fen)
+    this.originFen = fen ?? START_FEN
+    this.originMoves = []
     // Only a link's position can be over before the first move: a game
     // started from the normal position is never over at move zero, and
     // a dead-but-playable opening (a lone king and a pawn) is a game.
@@ -56,6 +85,32 @@ export class Game {
       fen !== undefined &&
       fen !== START_FEN &&
       this.readResult(new Chess(fen)) !== null
+  }
+
+  /**
+   * A game rebuilt from a save (PSL-20): the position the save's moves
+   * were replayed onto, already holding them, with the save's record of
+   * how the game ended carried along — a resignation ends on the
+   * player's decision, not on the position, so a restored finished game
+   * shows the same result line the save shows, whatever the moves read.
+   */
+  static restore(startFen: string, moves: string[], result?: GameResult): Game {
+    const game = new Game(startFen)
+    for (const move of moves) game.live.move(move)
+    game.originFen = startFen
+    game.originMoves = [...moves]
+    game.savedResult = result ?? game.readResult(game.live)
+    return game
+  }
+
+  /**
+   * Where the game came from: the position it was opened from and the
+   * moves played onto it, as SAN. The page reads these back after every
+   * change to write the same save back (PSL-20); they never feed the
+   * rules.
+   */
+  get origin(): { fen: string; moves: string[] } {
+    return { fen: this.originFen, moves: [...this.originMoves] }
   }
 
   /**
@@ -110,12 +165,15 @@ export class Game {
    * How the game ended, or `null` while it can still go on. The game is
    * over only at the live position, and either before the first move —
    * when the position the link opened from was already finished — or
-   * once a move has been played into it. A dead but playable opening
-   * (a lone king and a pawn, say) is a game to play, not a finished one.
+   * once a move has been played into it. A restored game carries the
+   * result the save ended it on, a resignation included. A dead but
+   * playable opening (a lone king and a pawn, say) is a game to play,
+   * not a finished one.
    */
   get result(): GameResult | null {
     if (this.resigned !== null) return this.resigned
     if (this.reviewing) return null
+    if (this.savedResult !== undefined) return this.savedResult
     if (this.moveCount === 0)
       return this.openedOver ? this.readResult(this.live) : null
     return this.readResult(this.live)
@@ -313,12 +371,16 @@ export class Game {
     if (
       fresh.fen() === this.live.fen() &&
       this.viewIndex === null &&
-      this.resigned === null
+      this.resigned === null &&
+      this.savedResult === undefined
     )
       return
     this.live = fresh
     this.viewIndex = null
     this.resigned = null
+    this.savedResult = undefined
+    this.originFen = fen ?? START_FEN
+    this.originMoves = []
     this.notify()
   }
 
@@ -340,9 +402,11 @@ export class Game {
     for (let i = history.length; i > last; i--) this.live.undo()
     // The take back lands on the live position: a review of the earlier
     // game is discarded with it, and so is a resignation — the game is
-    // open again.
+    // open again. The restored record of the save's ending goes too: the
+    // position the take back leaves is a game to play on.
     this.viewIndex = null
     this.resigned = null
+    this.savedResult = undefined
     this.notify()
     return true
   }

@@ -822,3 +822,95 @@ describe('resign', () => {
     expect(game.resign(false)).toBe(false)
   })
 })
+
+describe('restore', () => {
+  it('reports that it was rebuilt from a save', () => {
+    expect(Game.restore(START_FEN, ['e4']).restored).toBe(true)
+    expect(new Game().restored).toBe(false)
+  })
+
+  it('rebuilds the game holding the saved moves', () => {
+    const game = Game.restore(START_FEN, ['e4', 'e5', 'Nf3'])
+    expect(game.moveCount).toBe(3)
+    expect(game.history.map((move) => move.san)).toEqual(['e4', 'e5', 'Nf3'])
+  })
+
+  it('remembers the position and moves the game was opened from', () => {
+    const game = Game.restore(START_FEN, ['e4', 'e5'])
+    expect(game.origin).toEqual({ fen: START_FEN, moves: ['e4', 'e5'] })
+  })
+
+  it('carries a restored checkmate as the game result', () => {
+    // The story's mate position: White mates with Ra8.
+    const game = Game.restore('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', ['Ra8'], {
+      kind: 'checkmate',
+      winner: 'white',
+    })
+    expect(game.result).toEqual({ kind: 'checkmate', winner: 'white' })
+    expect(game.over).toBe(true)
+  })
+
+  it('carries a restored resignation as the game result', () => {
+    const game = Game.restore(START_FEN, ['e4', 'e5'], {
+      kind: 'resignation',
+      loser: 'white',
+    })
+    expect(game.result).toEqual({ kind: 'resignation', loser: 'white' })
+    expect(game.over).toBe(true)
+  })
+
+  it('reads the result of a restored game left at a mate', () => {
+    const game = Game.restore('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', ['Ra8'])
+    expect(game.result).toEqual({ kind: 'checkmate', winner: 'white' })
+  })
+
+  it('refuses every move once the restored game is over', () => {
+    const game = Game.restore('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', ['Ra8'])
+    expect(game.move('e2', 'e4')).toBe(false)
+  })
+
+  it('keeps a restored game playable while it has no result', () => {
+    const game = Game.restore(START_FEN, ['e4'])
+    expect(game.result).toBeNull()
+    expect(game.over).toBe(false)
+    // The game goes on from the restored position.
+    expect(game.move('e7', 'e5')).toBe(true)
+  })
+
+  it('opens a restored game with New game', () => {
+    const game = Game.restore(START_FEN, ['e4', 'e5'], {
+      kind: 'resignation',
+      loser: 'white',
+    })
+    game.newGame()
+    expect(game.result).toBeNull()
+    expect(game.over).toBe(false)
+    expect(game.moveCount).toBe(0)
+    expect(game.origin).toEqual({ fen: START_FEN, moves: [] })
+    expect(game.fen).toBe(START_FEN)
+  })
+
+  it('opens a restored game again with Take back', () => {
+    const game = Game.restore(START_FEN, ['e4', 'e5'], {
+      kind: 'resignation',
+      loser: 'white',
+    })
+    expect(game.takeBack()).toBe(true)
+    expect(game.result).toBeNull()
+    expect(game.over).toBe(false)
+    // The restored record of the ending goes with it: the position the
+    // take back leaves is a game to play on.
+    expect(game.move('e2', 'e4')).toBe(true)
+  })
+
+  it('stops reporting the save once a New game opens it again', () => {
+    const game = Game.restore(START_FEN, ['e4', 'e5'], {
+      kind: 'resignation',
+      loser: 'white',
+    })
+    expect(game.restored).toBe(true)
+    game.newGame()
+    // The game the save opened is a normal game again.
+    expect(game.restored).toBe(false)
+  })
+})

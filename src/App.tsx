@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
 import { ColorPicker } from './components/ColorPicker'
 import { MoveList } from './components/MoveList'
@@ -13,6 +13,7 @@ import type { EngineStatus } from './engine'
 import { Game } from './game/game'
 import { hintArrowFor, hintTextFor } from './game/hint'
 import { linkColorFrom, linkPositionFrom } from './game/position'
+import { clearSavedGame, restoredGame, saveGame } from './game/saved-game'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
@@ -32,6 +33,52 @@ function linkPosition(): { fen?: string; message?: string } {
 }
 
 /**
+ * What the page opens with, read once at the first render (PSL-20): the
+ * game to play — the saved game restored from storage, a `?fen=` link's
+ * position, or a normal new game — with the player's colour, the board's
+ * orientation and the engine level as they were saved. A link's position
+ * wins over the save: a link asks for one position, and the save is
+ * forgotten so a later reload shows the linked game rather than the game
+ * the save carried before the link was followed.
+ */
+function opening(): {
+  game: Game
+  color: 'white' | 'black'
+  orientation: 'white' | 'black'
+  level: number
+  message?: string
+} {
+  const link = linkPosition()
+  const color = linkColorFrom(window.location.search)
+  if (link.fen !== undefined) {
+    clearSavedGame()
+    return {
+      game: new Game(link.fen),
+      color,
+      orientation: color,
+      level: DEFAULT_STRENGTH_LEVEL,
+    }
+  }
+  const restored = restoredGame()
+  if (restored !== null) return restored
+  if (link.message !== undefined) {
+    return {
+      game: new Game(),
+      color,
+      orientation: color,
+      level: DEFAULT_STRENGTH_LEVEL,
+      message: link.message,
+    }
+  }
+  return {
+    game: new Game(),
+    color,
+    orientation: color,
+    level: DEFAULT_STRENGTH_LEVEL,
+  }
+}
+
+/**
  * The "Thinking…" indicator beside the board. The element is mounted
  * once, before the first search, and never remounted: only its text
  * changes, and the text only ever changes when a search starts or
@@ -47,10 +94,11 @@ function EngineThinking({ text }: { text: string }) {
 }
 
 export default function App() {
-  // The link's position is read once, at the first render, so a later
-  // re-render never revisits the address.
-  const [start] = useState(linkPosition)
-  const [game] = useState(() => new Game(start.fen))
+  // The opening is read once, at the first render (PSL-20): the saved
+  // game when one was restored, the link's position when there is one,
+  // or a normal new game. So a later re-render never revisits storage.
+  const [openingState] = useState(opening)
+  const [game] = useState(openingState.game)
   // Bumped each time a new game starts, so the board's pending engine
   // reply can tell the game the player left from the one below.
   const [gameId, setGameId] = useState(0)
@@ -64,9 +112,10 @@ export default function App() {
   // does not change when it is confirmed; the page re-renders from this
   // state as the game ends.
   const [confirmingResign, setConfirmingResign] = useState(false)
-  // The colour the player plays: White unless the link asks for Black.
-  const [playerColor, setPlayerColor] = useState<'white' | 'black'>(() =>
-    linkColorFrom(window.location.search),
+  // The colour the player plays: the saved colour when a game was
+  // restored, White unless the link asks for Black.
+  const [playerColor, setPlayerColor] = useState<'white' | 'black'>(
+    openingState.color,
   )
   // The colour picker stands while a new game waits for the colour the
   // player wants to play; the New game button opens it rather than
@@ -76,7 +125,7 @@ export default function App() {
   // plays: the Flip board button turns the board around at any time, and
   // a new game opens the board facing the player's own side.
   const [boardOrientation, setBoardOrientation] = useState<'white' | 'black'>(
-    () => playerColor,
+    openingState.orientation,
   )
   // Take back undoes the player's own last move, so it waits for one: as
   // Black, the engine's opening alone leaves nothing to take back.
@@ -90,9 +139,10 @@ export default function App() {
   // renders means "not created yet" or "being replaced"; both show "loading".
   const engine = useEngine()
   const [status, setStatus] = useState<EngineStatus>('loading')
-  // The strength the engine plays at; the engine applies a new level from
+  // The strength the engine plays at: the saved level when a game was
+  // restored, the default otherwise; the engine applies a new level from
   // its next search, so a running search keeps the level it started with.
-  const [level, setLevel] = useState(DEFAULT_STRENGTH_LEVEL)
+  const [level, setLevel] = useState(openingState.level)
   // The hint is a change of the game in another way: a hint sought for
   // one position never survives any move or any other change, so the tag
   // carries the game identity and the level with the position, and the
@@ -115,6 +165,53 @@ export default function App() {
     setMuted(next)
     setMutedNow(next)
   }
+
+  // The save is written after every change of the game or of what rides
+  // with it (PSL-20): the game notifies its listeners after every move,
+  // new game and take back, and a change of the colour, the orientation
+  // or the level re-renders the page. Both effects read the current
+  // values from the refs they keep, so neither writes a stale save.
+  const playerColorRef = useRef(playerColor)
+  const boardOrientationRef = useRef(boardOrientation)
+  const levelRef = useRef(level)
+
+  // The save rides the game's subscription: every move, new game and
+  // take back notifies it, and the save is rewritten from the game and
+  // the current colour, orientation and level.
+  useEffect(() => {
+    const writeSave = () => {
+      saveGame({
+        moves: game.history.map((move) => move.san),
+        fen: game.origin.fen,
+        color: playerColorRef.current,
+        orientation: boardOrientationRef.current,
+        level: levelRef.current,
+        ...(game.result === null ? {} : { result: game.result }),
+      })
+    }
+    // The save is written for the opening game as it stands before the
+    // first move, so a reload that changes nothing keeps the game.
+    writeSave()
+    return game.subscribe(writeSave)
+  }, [game])
+
+  // A change of the colour, the orientation or the level rewrites the
+  // save too, so a reload picks all of them up. The effect runs after
+  // the render and the refs are read only inside it, so the save never
+  // holds a stale value.
+  useEffect(() => {
+    playerColorRef.current = playerColor
+    boardOrientationRef.current = boardOrientation
+    levelRef.current = level
+    saveGame({
+      moves: game.history.map((move) => move.san),
+      fen: game.origin.fen,
+      color: playerColor,
+      orientation: boardOrientation,
+      level,
+      ...(game.result === null ? {} : { result: game.result }),
+    })
+  }, [game, playerColor, boardOrientation, level])
 
   useEffect(() => {
     if (engine === null) return
@@ -257,9 +354,9 @@ export default function App() {
             }
           />
         </div>
-        {start.message !== undefined && (
+        {openingState.message !== undefined && (
           <p className="fen-message" data-testid="fen-message" role="status">
-            {start.message}
+            {openingState.message}
           </p>
         )}
       </main>
