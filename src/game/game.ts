@@ -44,11 +44,20 @@ export class Game {
   private readonly openedOver: boolean
 
   /**
+   * The position the game opened from, remembered for the PGN export:
+   * the live game holds the moves played since the start and not the
+   * position before them, so a game that started from a link's or a
+   * pasted FEN needs this to emit the SetUp and FEN tags.
+   */
+  private readonly openedFrom?: string
+
+  /**
    * `fen` is the position to start from; without one the game starts from
    * the normal opening position.
    */
   constructor(fen?: string) {
     this.live = new Chess(fen)
+    this.openedFrom = fen
     // Only a link's position can be over before the first move: a game
     // started from the normal position is never over at move zero, and
     // a dead-but-playable opening (a lone king and a pawn) is a game.
@@ -69,6 +78,16 @@ export class Game {
   /** The number of moves played since the start. */
   get moveCount(): number {
     return this.live.history().length
+  }
+
+  /**
+   * The position the game opened from: the FEN it was built on, or
+   * `undefined` when it was never given one. The PGN export reads this
+   * to emit the SetUp and FEN tags for a game started from a link's or
+   * a pasted position.
+   */
+  get startFen(): string | undefined {
+    return this.openedFrom
   }
 
   /**

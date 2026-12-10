@@ -697,3 +697,91 @@ body {
   color: var(--ink);
   text-align: center;
 }
+
+/* The "Start from position" dialog: a dim veil over the whole
+   viewport with the paste panel centred on it, like the resignation
+   confirmation. */
+.start-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+
+.start-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(90vw, 420px);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.start-label {
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.start-input {
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.start-input[aria-invalid='true'] {
+  border-color: #c0392b;
+}
+
+.start-error {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #c0392b;
+}
+
+.start-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.start-confirm,
+.start-cancel {
+  padding: 0.5rem 1.5rem;
+  font-size: 1rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.start-confirm:hover,
+.start-confirm:focus-visible,
+.start-cancel:hover,
+.start-cancel:focus-visible {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+/* The line the Copy PGN control says after it copies: a status under
+   the game area, styled like the link's position message. */
+.copy-message {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  text-align: center;
+}

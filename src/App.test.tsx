@@ -881,3 +881,185 @@ describe('App resignation', () => {
     expect(screen.getByTestId('resign-button')).toBeEnabled()
   })
 })
+
+describe('save the game (PSL-21)', () => {
+  /**
+   * The PGN controls hand their text to the browser (a file download
+   * and the clipboard), which jsdom cannot do for real; the tests spy
+   * on those two browser surfaces and read back what the page asked
+   * to save.
+   */
+
+  // The scripted engine's reply is e7e5, as in the new game tests:
+  // after the player's e4 the engine answers e7e5, and the export the
+  // tests read back is taken once both moves stand.
+  beforeEach(() => {
+    engineReady()
+    engineBestMove.mockReturnValue('e7e5')
+  })
+
+  /** Plays one move by clicking a square and a target. */
+  async function clickMove(container: HTMLElement, from: string, to: string) {
+    const user = userEvent.setup()
+    await user.click(container.querySelector(`[data-square="${from}"]`)!)
+    await user.click(container.querySelector(`[data-square="${to}"]`)!)
+  }
+
+  it('downloads the game so far as a .pgn file', async () => {
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+
+    // Play the player's move and wait for the engine's reply: the
+    // export carries both moves once the reply has landed.
+    await clickMove(container, 'e2', 'e4')
+    await vi.waitFor(() => {
+      expect(
+        container.querySelector('[data-square="e5"] [data-piece]'),
+      ).toHaveAttribute('data-piece', 'bP')
+    })
+
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:pgn')
+    const revokeObjectURL = vi.fn()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+    const clicks: string[] = []
+    const realClick = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      clicks.push(this.download)
+    }
+
+    await user.click(screen.getByTestId('download-pgn-button'))
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    const blob = createObjectURL.mock.calls[0][0]
+    const text = await blob.text()
+    expect(text).toContain('[Event "Pawnstorm game"]')
+    expect(text).toContain('[Result "*"]')
+    expect(text).toContain('1. e4 e5 *')
+    expect(clicks).toEqual(['pawnstorm.pgn'])
+    expect(revokeObjectURL).toHaveBeenCalled()
+    HTMLAnchorElement.prototype.click = realClick
+  })
+
+  it('copies the same text to the clipboard and says so', async () => {
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await clickMove(container, 'e2', 'e4')
+    await vi.waitFor(() => {
+      expect(
+        container.querySelector('[data-square="e5"] [data-piece]'),
+      ).toHaveAttribute('data-piece', 'bP')
+    })
+
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    await user.click(screen.getByTestId('copy-pgn-button'))
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const text = writeText.mock.calls[0][0] as string
+    expect(text).toContain('[Event "Pawnstorm game"]')
+    expect(text).toContain('1. e4 e5 *')
+    expect(screen.getByTestId('copy-message')).toHaveTextContent(
+      'The game is copied to the clipboard.',
+    )
+  })
+})
+
+describe('start from position (PSL-21)', () => {
+  // The scripted engine's reply is e7e5, as in the new game tests: it
+  // moves first when the pasted position is Black to move, and its
+  // reply to a player's move lands after a short pause.
+  beforeEach(() => {
+    engineReady()
+    engineBestMove.mockReturnValue('e7e5')
+  })
+
+  it('opens the paste field from the Start from position button', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByTestId('start-position-button'))
+    expect(
+      screen.getByRole('dialog', { name: 'Start from a position' }),
+    ).toBeInTheDocument()
+  })
+
+  it('starts a new game from a pasted FEN', async () => {
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    // Play a move first so the pasted position proves it discards the
+    // game being left: the scripted engine replies e7e5 after the move.
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await vi.waitFor(() => {
+      expect(
+        container.querySelector('[data-square="e5"] [data-piece]'),
+      ).toHaveAttribute('data-piece', 'bP')
+    })
+
+    await user.click(screen.getByTestId('start-position-button'))
+    const fen = 'k7/4P3/8/8/8/8/8/4K3 w - - 0 1'
+    await user.type(screen.getByTestId('start-position-input'), fen)
+    await user.click(screen.getByTestId('start-position-confirm'))
+
+    // The dialog is gone and the board holds the pasted position: the
+    // black king on a8, the white pawn on e7, the white king on e1,
+    // and none of the previous game's pieces on e4 or e5.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await vi.waitFor(() => {
+      expect(
+        container.querySelector('[data-square="a8"] [data-piece]'),
+      ).toHaveAttribute('data-piece', 'bK')
+      expect(
+        container.querySelector('[data-square="e7"] [data-piece]'),
+      ).toHaveAttribute('data-piece', 'wP')
+      expect(
+        container.querySelector('[data-square="e4"] [data-piece]'),
+      ).toBeNull()
+      expect(
+        container.querySelector('[data-square="e5"] [data-piece]'),
+      ).toBeNull()
+      // The move list holds no moves: the pasted position is the start.
+      expect(screen.queryByTestId('move-1')).toBeNull()
+    })
+  })
+
+  it('lets the engine move first when the pasted position is Black to move', async () => {
+    engineReady()
+    engineBestMove.mockReturnValue('e7e6')
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('start-position-button'))
+    // Black to move: the board asks the scripted engine for a move and
+    // plays its reply e7e6, through the same path as any other move.
+    await user.type(
+      screen.getByTestId('start-position-input'),
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    )
+    await user.click(screen.getByTestId('start-position-confirm'))
+
+    // After the reply the black pawn has left e7 for e6.
+    await vi.waitFor(() => {
+      expect(
+        container.querySelector('[data-square="e6"] [data-piece]'),
+      ).toHaveAttribute('data-piece', 'bP')
+    })
+  })
+
+  it('changes nothing for an invalid FEN', async () => {
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('start-position-button'))
+    await user.type(screen.getByTestId('start-position-input'), 'nonsense')
+    await user.click(screen.getByTestId('start-position-confirm'))
+
+    expect(screen.getByTestId('start-position-error')).toBeInTheDocument()
+    // The dialog is still up and the board still holds the start.
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(
+      container.querySelector('[data-square="e2"] [data-piece]'),
+    ).toHaveAttribute('data-piece', 'wP')
+  })
+})
