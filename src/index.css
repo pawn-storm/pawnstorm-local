@@ -258,7 +258,7 @@ body {
 @media (min-width: 901px) {
   .move-list {
     width: 220px;
-    max-height: min(560px, calc(100dvh - 161px));
+    max-height: min(560px, calc(100dvh - 207px));
   }
 }
 
@@ -269,7 +269,7 @@ body {
      page never grows taller than the screen because of the indicator. */
   .move-list {
     width: min(100%, 220px);
-    max-height: calc(100dvh - 161px);
+    max-height: calc(100dvh - 207px);
   }
 }
 
@@ -342,19 +342,20 @@ body {
   border-color: var(--ink);
 }
 
-/* The Hint, New game, Take back and Resign controls share the engine
-   strength control's row: the row is a flex line inside .strength-bar,
-   so it adds no height of its own to the page — the board's allowance
-   already accounts for the strength control — and the page never
-   grows taller than the screen. The controls keep one row at every
-   width: they shrink on a narrow phone rather than wrapping below
-   the strength control, which would add a second row's height and
-   make the page scroll. */
+/* The Hint, New game, Take back, Resign, Download PGN, Copy PGN and
+   Start from position controls share the engine strength control's
+   row: the row is a flex line inside .strength-bar, so it adds no
+   height of its own to the page — the board's allowance already
+   accounts for the strength control — and the page never grows taller
+   than the screen. The controls keep one row on a wide screen and
+   wrap onto a row of their own on a narrow one, where one row of
+   seven buttons is wider than the screen and would overflow it
+   sideways. */
 .game-controls {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .game-controls button {
@@ -379,16 +380,17 @@ body {
   opacity: 0.5;
 }
 
-/* The engine strength control and the Hint, New game, Take back and
-   Resign controls share one row between the board and the footer,
-   centred as a whole. Every screen keeps one row — the controls shrink
-   on a narrow phone rather than wrapping below the strength control —
-   and the board's allowance already counts the row's height, so the
-   page never grows taller than the screen. */
+/* The engine strength control and the game controls share one row
+   between the board and the footer, centred as a whole. The controls
+   keep one row on a wide screen and wrap onto a row of their own on
+   a narrow one, because seven buttons and the strength control are
+   wider than a phone's screen and one unwrapped row would overflow
+   it sideways. The wrapped row's extra height is what the board's
+   allowance must grow by, so the two stay in step. */
 .strength-bar {
   width: 100%;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
 }
@@ -403,9 +405,9 @@ body {
 
 @media (max-width: 400px) {
   /* A narrow phone: the strength control's label hides and the
-     controls shrink so the two share the single row it would have
-     taken: the four buttons beside the strength control still fit
-     one row. */
+     controls shrink so the two fit the screen's width — the game
+     controls wrap onto a line of their own above the strength
+     control, which one row of seven buttons would not fit beside. */
   .strength-label {
     display: none;
   }
@@ -447,23 +449,47 @@ body {
   /* Square, capped at 560px, and limited by the viewport width. On
      viewports where the board's width would not be the limit, also
      limited by the height left below the header and above the footer
-     (page chrome, the New game and Take back controls, the engine
-     strength control, and the "Thinking…" indicator's own reserved
-     row below the board), so the page never grows taller than the
-     screen. */
+     (page chrome, the game controls — a wrapped row of their own on
+     a narrow screen — the engine strength control, and the "Thinking…"
+     indicator's own reserved row below the board), so the page never
+     grows taller than the screen. The allowance is the page chrome
+     with the controls on one line; on a narrower screen the controls
+     wrap onto a row of their own and the allowance grows with the
+     wrapped rows. */
+  --bar-allowance: 207px;
+
+  @media (max-width: 900px) and (min-width: 601px) {
+    --bar-allowance: 249px;
+  }
+
+  @media (max-width: 600px) and (min-width: 401px) {
+    --bar-allowance: 283px;
+  }
+
+  @media (max-width: 400px) {
+    --bar-allowance: 319px;
+  }
+
   width: min(100%, 560px);
 
   @media (max-height: 500px) {
-    width: min(100%, 560px, calc(100dvh - 161px));
+    width: min(100%, 560px, calc(100dvh - 207px));
   }
 
   /* The board and the indicator share one column of the game area;
      the column's height is the board's height alone, because the
      indicator is taken out of the flow. The board's own allowance
      gives the row its 1.5rem, so the page never grows taller than
-     the screen because of the indicator. */
-  @media (min-width: 901px), (max-width: 900px) and (min-height: 501px) {
-    width: min(100%, 560px, calc(100dvh - 161px));
+     the screen because of the indicator. The allowance is the page
+     chrome with the controls on one line; on a narrower screen the
+     controls wrap onto a row of their own and the allowance grows
+     with the wrapped rows. */
+  @media (min-width: 901px) {
+    width: min(100%, 560px);
+  }
+
+  @media (max-width: 900px) and (min-height: 501px) {
+    width: min(100%, 560px, calc(100dvh - var(--bar-allowance)));
   }
 }
 
