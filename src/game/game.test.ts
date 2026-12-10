@@ -877,6 +877,31 @@ describe('restore', () => {
     expect(game.move('e7', 'e5')).toBe(true)
   })
 
+  it('ends a restored game with no stored result on the position verdict', () => {
+    // The story's mate position, restored with the mate still to play
+    // and no stored result: the game is a game to play, not a finished
+    // one frozen at the position the save happened to hold.
+    const game = Game.restore('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', [])
+    expect(game.over).toBe(false)
+    expect(game.result).toBeNull()
+    // The mate goes on and ends the game on its own verdict.
+    expect(game.move('a1', 'a8')).toBe(true)
+    expect(game.over).toBe(true)
+    expect(game.result).toEqual({ kind: 'checkmate', winner: 'white' })
+  })
+
+  it('keeps the stored result of a finished game restored over the position', () => {
+    // A resignation ends on the player's decision, not on the position:
+    // the stored result stands even though the position still reads as
+    // a game to play.
+    const game = Game.restore(START_FEN, ['e4', 'e5'], {
+      kind: 'resignation',
+      loser: 'white',
+    })
+    expect(game.over).toBe(true)
+    expect(game.move('a2', 'a4')).toBe(false)
+  })
+
   it('opens a restored game with New game', () => {
     const game = Game.restore(START_FEN, ['e4', 'e5'], {
       kind: 'resignation',

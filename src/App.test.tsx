@@ -1161,4 +1161,37 @@ describe('saved game', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(container.querySelectorAll('[data-piece]')).toHaveLength(32)
   })
+
+  it('keeps a restored game at a finished position playable', async () => {
+    engineReady()
+    // A save with no stored result whose position merely reads as
+    // finished: the game is not frozen at the position the save happened
+    // to hold. The player plays on — e4 is legal, the position is a game
+    // to play in — and the move is saved.
+    engineBestMove.mockReturnValue('b8c6')
+    saveGame({
+      moves: [],
+      fen: 'rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      color: 'white',
+      orientation: 'white',
+      level: 3,
+    })
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await vi.waitFor(() => {
+      const raw = localStorage.getItem(SAVED_GAME_KEY)
+      expect(raw).not.toBeNull()
+      const saved = JSON.parse(raw as string) as Record<string, unknown>
+      expect(saved.moves).toContain('e4')
+    })
+    // The engine replied and the game goes on.
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-square="c6"] [data-piece]'),
+      ).not.toBeNull(),
+    )
+    expect(screen.queryByTestId('game-result')).toBeNull()
+  })
 })
