@@ -178,19 +178,23 @@ export class Game {
   getSnapshot = (): string => this.fen
 
   /**
-   * Ends the game by resignation: the player always holds White in the
-   * phase-1 game, so the resignation is White's and the engine wins.
-   * The moves played stand — the game ends where it was played to — and
-   * a New game or a Take back can still open it again. The game ends on
-   * the player's decision rather than on a move, so the position does
-   * not change and the board is told of the end through the result the
-   * game now carries. Returns whether the game was still playable and
-   * has now ended by resignation; once the game is over there is
-   * nothing to resign and nothing changes.
+   * Ends the game by resignation, on the player's decision: the side that
+   * resigns is the side the player holds (`playerIsWhite` says which —
+   * White by default), so the loser is the player's colour and the engine
+   * wins. The moves played stand — the game ends where it was played
+   * to — and a New game or a Take back can still open it again. The
+   * game ends on the player's decision rather than on a move, so the
+   * position does not change and the board is told of the end through
+   * the result the game now carries. Returns whether the game was still
+   * playable and has now ended by resignation; once the game is over
+   * there is nothing to resign and nothing changes.
    */
-  resign(): boolean {
+  resign(playerIsWhite = true): boolean {
     if (this.over) return false
-    this.resigned = { kind: 'resignation', loser: 'white' }
+    this.resigned = {
+      kind: 'resignation',
+      loser: playerIsWhite ? 'white' : 'black',
+    }
     // The game ends at the live position: a review of the earlier game
     // is discarded with the rest of the play.
     this.viewIndex = null
@@ -319,21 +323,21 @@ export class Game {
   }
 
   /**
-   * Undoes the last exchange of the live game — the engine's reply and
-   * the player's move before it — and returns to the live position, so
-   * the player is on the move again. With nothing played there is
-   * nothing to undo and nothing changes; after the mate of an ended
+   * Undoes the player's last move in the live game, with the engine's
+   * reply after it when there is one, and returns to the live position,
+   * so the player (White unless `playerIsWhite` is false) is on the move
+   * again. With no move of the player's played — nothing at all, or only
+   * the engine's opening — nothing changes. After the mate of an ended
    * game the position before the player's last move is playable again,
    * and a resignation is discarded with it: a take back opens the game
    * again. Returns whether a move was undone.
    */
-  takeBack(): boolean {
-    const history = this.live.history()
-    if (history.length === 0) return false
-    this.live.undo()
-    // The engine's reply before the player's move goes with it: the
-    // player is on the move again, and the game continues from here.
-    if (this.live.history().length > 0) this.live.undo()
+  takeBack(playerIsWhite = true): boolean {
+    const player = playerIsWhite ? 'w' : 'b'
+    const history = this.live.history({ verbose: true })
+    const last = history.findLastIndex((move) => move.color === player)
+    if (last === -1) return false
+    for (let i = history.length; i > last; i--) this.live.undo()
     // The take back lands on the live position: a review of the earlier
     // game is discarded with it, and so is a resignation — the game is
     // open again.

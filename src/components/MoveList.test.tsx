@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MoveList } from './MoveList'
 import { Game } from '../game/game'
 
@@ -91,6 +91,25 @@ describe('MoveList', () => {
     await user.click(screen.getByTestId('latest-move'))
     expect(game.atLivePosition).toBe(true)
     expect(game.reviewing).toBe(false)
+  })
+
+  it('offers Flip board with the review controls, leaving the review alone', async () => {
+    const game = gameAfterOpening()
+    game.showMove(2)
+    const onFlipBoard = vi.fn()
+    render(<MoveList game={game} onFlipBoard={onFlipBoard} />)
+
+    await userEvent.setup().click(screen.getByTestId('flip-board-button'))
+    expect(screen.getByTestId('flip-board-button')).toHaveTextContent(
+      'Flip board',
+    )
+    expect(onFlipBoard).toHaveBeenCalledTimes(1)
+    expect(game.viewedIndex).toBe(2)
+  })
+
+  it('shows no Flip board button without a handler', () => {
+    render(<MoveList game={new Game()} />)
+    expect(screen.queryByTestId('flip-board-button')).toBeNull()
   })
 
   it('shows no current move and no move buttons before the first move', () => {

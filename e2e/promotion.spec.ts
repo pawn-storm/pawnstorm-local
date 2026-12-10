@@ -103,7 +103,7 @@ test('a capture-promotion promotes through the picker', async ({ page }) => {
   await page.locator('[data-square="d8"]').click()
 
   await page.getByRole('button', { name: 'Promote to rook' }).click()
-  expect(await pieceOn(page, 'd8')).toBe('wR')
+  await expect.poll(() => pieceOn(page, 'd8')).toBe('wR')
   await expect(page.getByTestId('move-1')).toHaveText('exd8=R+')
 })
 
@@ -155,7 +155,7 @@ test('dragging a pawn to the last rank opens the picker', async ({ page }) => {
     page.getByRole('dialog', { name: 'Choose a piece' }),
   ).toBeAttached()
   await page.getByRole('button', { name: 'Promote to queen' }).click()
-  expect(await pieceOn(page, 'e8')).toBe('wQ')
+  await expect.poll(() => pieceOn(page, 'e8')).toBe('wQ')
 })
 
 test('the picker stays inside the viewport on a small screen', async ({

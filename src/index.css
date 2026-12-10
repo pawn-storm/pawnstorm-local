@@ -684,7 +684,31 @@ body {
 .resign-confirm:hover,
 .resign-confirm:focus-visible,
 .resign-cancel:hover,
-.resign-cancel:focus-visible {
+.resign-cancel:focus-visible,
+.color-choice:hover,
+.color-choice:focus-visible {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+/* The New game colour picker: the two colour buttons share one row
+   inside the same panel the resignation dialog uses. */
+.color-choice-row {
+  display: flex;
+  gap: 1rem;
+}
+
+.color-choice {
+  padding: 0.5rem 1.5rem;
+  font-size: 1rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.color-choice[aria-pressed='true'] {
+  border-color: var(--ink);
   background: rgba(128, 128, 128, 0.15);
 }
 

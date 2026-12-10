@@ -25,9 +25,8 @@ function clickSquare(container: HTMLElement, square: string) {
 
 /**
  * A Worker stand-in that answers the UCI handshake with `readyok` and every
- * search with a fixed line after `delay` ms, so the board can be driven
- * against the real engine wiring without loading Stockfish, which needs a
- * browser.
+ * search with a fixed line, so the board can be driven against the real
+ * engine wiring without loading Stockfish, which needs a browser.
  */
 class ScriptedWorker extends EventTarget {
   terminate = vi.fn()
@@ -41,7 +40,17 @@ class ScriptedWorker extends EventTarget {
   }
 
   postMessage(command: string): void {
-    if (command === 'uci' || command === 'isready') {
+    if (command === 'uci') {
+      // Stockfish answers `uci` with `uciok` and answers `isready` with
+      // `readyok`; the engine's handshake completes on `readyok`.
+      setTimeout(
+        () =>
+          this.dispatchEvent(new MessageEvent('message', { data: 'uciok' })),
+        this.delay,
+      )
+      return
+    }
+    if (command === 'isready') {
       setTimeout(
         () =>
           this.dispatchEvent(new MessageEvent('message', { data: 'readyok' })),
@@ -49,14 +58,14 @@ class ScriptedWorker extends EventTarget {
       )
       return
     }
-    if (command === 'ucinewgame' || !command.startsWith('go')) return
-    setTimeout(
-      () =>
-        this.dispatchEvent(
-          new MessageEvent('message', { data: this.searchResult }),
-        ),
-      this.delay,
-    )
+    if (!command.startsWith('go')) return
+    // The search is answered with the fixed bestmove line; the ponder
+    // suggestion, when the line carries one, is simply ignored.
+    setTimeout(() => {
+      this.dispatchEvent(
+        new MessageEvent('message', { data: this.searchResult }),
+      )
+    }, this.delay)
   }
 }
 
@@ -71,7 +80,10 @@ function scriptedEngine(
   return createEngineFrom(
     () =>
       new ScriptedWorker(
+        // The default stands in for the engine the page really runs; the
+        // fixed line keeps the scripted answers repeatable.
         searchResult ?? 'bestmove e7e5 ponder e2e4',
+        0,
       ) as unknown as Worker,
     mode,
   )
@@ -488,5 +500,179 @@ describe('hint (PSL-19)', () => {
     const { container } = render(<Board game={game} />)
     expect(container.querySelector('path[id*="main-board-arrow"]')).toBeNull()
     expect(screen.queryByTestId('hint-text')).toBeNull()
+  })
+})
+
+describe('playing as Black', () => {
+  // The engines are real: created and disposed so no test can leak one.
+  const engines: ReturnType<typeof createEngineFrom>[] = []
+  function engine(mode: EngineMode, searchResult?: string) {
+    const created = scriptedEngine(mode, searchResult)
+    engines.push(created)
+    return created
+  }
+  afterEach(() => {
+    for (const created of engines.splice(0)) created.dispose()
+  })
+
+  it('moves a Black piece by clicking the piece and a legal square', () => {
+    // The position after 1.e4, Black to move: the player holds Black.
+    const game = new Game(
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    )
+    const { container } = render(<Board game={game} playerColor="black" />)
+
+    clickSquare(container, 'e7')
+    clickSquare(container, 'e5')
+    expect(pieceOn(container, 'e5')).toBe('bP')
+    expect(pieceOn(container, 'e7')).toBeNull()
+    expect(game.fen).toContain('4p3')
+  })
+
+  it('refuses to move a White piece while the player holds Black', () => {
+    // The start position with the player holding Black: White's pieces
+    // are the engine's. Clicking one selects nothing, and the pawn
+    // stays on its square with no move played.
+    const game = new Game()
+    const { container } = render(<Board game={game} playerColor="black" />)
+
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    expect(pieceOn(container, 'e2')).toBe('wP')
+    expect(pieceOn(container, 'e4')).toBeNull()
+    expect(game.history).toEqual([])
+  })
+
+  it('opens the promotion picker for a Black pawn promoting', () => {
+    // The Black pawn on e2 one step from promoting on e1; the White
+    // king stands aside on h1 so the square is free.
+    const game = new Game('7k/8/8/8/8/8/4p3/7K b - - 0 1')
+    const { container } = render(<Board game={game} playerColor="black" />)
+
+    // The Black pawn e2-e1 promotes: the picker opens over the square
+    // instead of the move being played, the same picker as for White.
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e1')
+    expect(pieceOn(container, 'e2')).toBe('bP')
+    expect(pieceOn(container, 'e1')).toBeNull()
+    expect(
+      screen.getByRole('dialog', { name: 'Choose a piece' }),
+    ).toBeInTheDocument()
+  })
+
+  it('plays the chosen piece when a Black promotion is chosen', async () => {
+    const game = new Game('7k/8/8/8/8/8/4p3/7K b - - 0 1')
+    const { container } = render(<Board game={game} playerColor="black" />)
+
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e1')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Promote to knight' }))
+    })
+
+    // The pawn became a knight on e1 and the turn passed to White.
+    expect(pieceOn(container, 'e1')).toBe('bN')
+    expect(pieceOn(container, 'e2')).toBeNull()
+    expect(game.turn).toBe('white')
+  })
+
+  it('reads a checkmate delivered by the Black player as the player win', () => {
+    // Fool's mate against Black: the position after 1.f3 e5 2.g4, with
+    // Black to play Qh4#. The player holds Black.
+    const game = new Game(
+      'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2',
+    )
+    const { container } = render(<Board game={game} playerColor="black" />)
+
+    clickSquare(container, 'd8')
+    clickSquare(container, 'h4')
+    // The mate is delivered by the player: both the dialog and the
+    // one-line result read it as the player's win.
+    expect(game.over).toBe(true)
+    expect(
+      screen.getByRole('dialog', { name: 'Game result' }),
+    ).toHaveTextContent('Checkmate. You win.')
+    expect(screen.getByTestId('game-result')).toHaveTextContent(
+      'Checkmate. You win.',
+    )
+  })
+
+  it('reads a checkmate delivered by the engine as White as the engine win', async () => {
+    // Scholar's mate with White to play Qxf7#: the engine holds White.
+    const game = new Game(
+      'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+    )
+    render(
+      <Board
+        game={game}
+        playerColor="black"
+        engine={engine('normal', 'bestmove h5f7')}
+      />,
+    )
+
+    await vi.waitFor(() => expect(game.over).toBe(true), { timeout: 2000 })
+    expect(
+      screen.getByRole('dialog', { name: 'Game result' }),
+    ).toHaveTextContent('Checkmate. The engine wins.')
+    expect(screen.getByTestId('game-result')).toHaveTextContent(
+      'Checkmate. The engine wins.',
+    )
+  })
+
+  it('plays the engine opening as White and lets the player answer as Black', async () => {
+    const game = new Game()
+    // The scripted worker answers every search with e2e4: the engine
+    // holds White here, so its scripted move must be one White can play.
+    const { container } = render(
+      <Board
+        game={game}
+        playerColor="black"
+        engine={engine('normal', 'bestmove e2e4')}
+      />,
+    )
+
+    // The board asks the engine for a move in the opening position
+    // without the player having played anything: White is to move, so
+    // the engine — the side that is not the player's — opens the game.
+    // The first search waits for the worker handshake, so it can take
+    // a moment.
+    await vi.waitFor(
+      () => {
+        expect(game.history.map((m) => m.san)).toEqual(['e4'])
+      },
+      { timeout: 2000 },
+    )
+
+    // The player, Black, answers the opening with e7-e5.
+    clickSquare(container, 'e7')
+    clickSquare(container, 'e5')
+    expect(pieceOn(container, 'e5')).toBe('bP')
+    expect(game.history.map((move) => move.san)).toEqual(['e4', 'e5'])
+  })
+})
+
+describe('board orientation', () => {
+  it('faces the board from Black with rank 1 at the bottom', () => {
+    const game = new Game()
+    const { container } = render(<Board game={game} orientation="black" />)
+
+    // Flipping changes which way the board faces, not the pieces: the
+    // same 64 squares and 32 pieces stand on the same squares.
+    expect(container.querySelectorAll('[data-square]')).toHaveLength(64)
+    expect(container.querySelectorAll('[data-piece]')).toHaveLength(32)
+    expect(pieceOn(container, 'e1')).toBe('wK')
+    expect(pieceOn(container, 'e8')).toBe('bK')
+    expect(game.history).toEqual([])
+  })
+
+  it('turns the board back without moving a piece', () => {
+    const game = new Game()
+    const { container, rerender } = render(
+      <Board game={game} orientation="black" />,
+    )
+    rerender(<Board game={game} />)
+    expect(pieceOn(container, 'e1')).toBe('wK')
+    expect(pieceOn(container, 'e8')).toBe('bK')
+    expect(game.history).toEqual([])
   })
 })

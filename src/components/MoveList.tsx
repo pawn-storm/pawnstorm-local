@@ -3,6 +3,12 @@ import type { Game } from '../game/game'
 
 export type MoveListProps = {
   game: Game
+  /**
+   * Turns the board around. When given, a Flip board button sits with the
+   * review controls: like them it changes only what is shown, never the
+   * game or the position being reviewed.
+   */
+  onFlipBoard?: () => void
 }
 
 /**
@@ -31,7 +37,7 @@ function movePairs(
  * `aria-current` so a screen reader reads which one is shown. The list
  * scrolls inside its own area and the newest move is kept in view.
  */
-export function MoveList({ game }: MoveListProps) {
+export function MoveList({ game, onFlipBoard }: MoveListProps) {
   // The Game is mutable; the same subscription the board uses keeps this
   // in step with every accepted move and every change of the position
   // shown.
@@ -118,6 +124,15 @@ export function MoveList({ game }: MoveListProps) {
         >
           Latest move
         </button>
+        {onFlipBoard !== undefined && (
+          <button
+            type="button"
+            data-testid="flip-board-button"
+            onClick={onFlipBoard}
+          >
+            Flip board
+          </button>
+        )}
       </div>
     </div>
   )

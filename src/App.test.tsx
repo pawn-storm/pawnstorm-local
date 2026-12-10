@@ -415,6 +415,30 @@ describe('start position from a link', () => {
     )
   })
 
+  it('plays Black from the link: the player moves Black and the engine waits', async () => {
+    engineReady()
+    engineBestMove.mockReturnValue('g1f3')
+    await withSearchAsync(
+      `?color=black&fen=${encodeURIComponent(blackFen)}`,
+      async (box) => {
+        // Black is to move and the player holds Black: the engine is not
+        // asked, so no White piece moves while the player thinks.
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        expect(engineBestMove).not.toHaveBeenCalled()
+        // The player moves a Black piece; the engine then answers as White.
+        for (const square of ['e7', 'e5']) {
+          const target = box.querySelector(`[data-square="${square}"]`)!
+          act(() => {
+            fireEvent.mouseDown(target)
+            fireEvent.click(target)
+          })
+        }
+        expect(squaresOf(box, 'bP')).toContain('e5')
+        await vi.waitFor(() => expect(squaresOf(box, 'wN')).toContain('f3'))
+      },
+    )
+  })
+
   it('says the position could not be used and starts normally', () => {
     engineReady()
     withSearch('?fen=nonsense', () => {
@@ -498,6 +522,35 @@ describe('new game and take back controls', () => {
     expect(screen.queryByTestId('move-1')).toBeNull()
   })
 
+  it('takes back as Black: the reply and the player move go, Black to move', async () => {
+    engineBestMove.mockReturnValueOnce('e2e4').mockReturnValueOnce('g1f3')
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('new-game-button'))
+    await user.click(screen.getByTestId('choose-black'))
+
+    // The engine opens as White; with no move of the player's on the
+    // board there is nothing to take back yet.
+    await vi.waitFor(() => expect(squaresOf(container, 'wP')).toContain('e4'))
+    expect(screen.getByTestId('take-back-button')).toBeDisabled()
+
+    await user.click(container.querySelector('[data-square="e7"]')!)
+    await user.click(container.querySelector('[data-square="e5"]')!)
+    await vi.waitFor(() => expect(squaresOf(container, 'wN')).toContain('f3'))
+
+    await user.click(screen.getByTestId('take-back-button'))
+    await vi.waitFor(() => {
+      expect(squaresOf(container, 'wN')).not.toContain('f3')
+      expect(squaresOf(container, 'bP')).toContain('e7')
+    })
+    // The engine's opening stays and Black is to move: the engine does
+    // not play again, and the player can move a Black piece.
+    expect(squaresOf(container, 'wP')).toContain('e4')
+    expect(screen.getByTestId('move-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('move-2')).toBeNull()
+    expect(screen.getByTestId('take-back-button')).toBeDisabled()
+  })
+
   it('returns to the normal start position and clears the move list', async () => {
     const { container } = render(<App />)
     const user = userEvent.setup()
@@ -506,13 +559,18 @@ describe('new game and take back controls', () => {
     await vi.waitFor(() => expect(squaresOf(container, 'bP')).toContain('e5'))
 
     await user.click(screen.getByTestId('new-game-button'))
+    // The colour picker stands while the new game waits for a colour;
+    // confirming White starts the game on it.
+    await user.click(screen.getByTestId('choose-white'))
     // The board is the opening again and the move list is empty: both
-    // the player's move and the engine's reply are gone.
+    // the player's move and the engine's reply are gone. The player
+    // plays White in this game, so the opening position is the one the
+    // page started from — no move is on the board.
     await vi.waitFor(() => {
-      expect(squaresOf(container, 'bP')).toContain('e7')
-      expect(squaresOf(container, 'bP')).not.toContain('e5')
       expect(squaresOf(container, 'wP')).toContain('e2')
       expect(squaresOf(container, 'wP')).not.toContain('e4')
+      expect(squaresOf(container, 'bP')).toContain('e7')
+      expect(squaresOf(container, 'bP')).not.toContain('e5')
     })
     expect(screen.queryByTestId('move-1')).toBeNull()
     expect(screen.getByTestId('take-back-button')).toBeDisabled()

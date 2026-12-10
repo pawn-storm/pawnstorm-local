@@ -62,6 +62,8 @@ test('New game puts back the 32 starting pieces and clears the move list', async
   // Pressing New game puts the board back at the start: the pawn is
   // on e2, nothing on e4 or e6, and the move list holds no moves.
   await page.getByTestId('new-game-button').click()
+  // New game asks for a colour first; the player keeps White.
+  await page.getByTestId('choose-white').click()
   await expect(page.locator('.move-button')).toHaveCount(0)
   await expect(page.locator('[data-square="e2"] [data-piece]')).toBeVisible()
   await expect(page.locator('[data-square="e4"] [data-piece]')).toHaveCount(0)
@@ -274,6 +276,8 @@ test('a pending engine reply is discarded after New game', async ({ page }) => {
   // pressed and the answer is released afterwards.
   await clickMove(page, 'e2', 'e4')
   await page.getByTestId('new-game-button').click()
+  // New game asks for a colour first; the player keeps White.
+  await page.getByTestId('choose-white').click()
   await page.evaluate(() => {
     const scripted = (
       window as unknown as {
@@ -373,6 +377,8 @@ test('both controls are usable at desktop and phone sizes', async ({
       .toMatch(/\w/)
     await page.getByTestId('new-game-button').focus()
     await page.keyboard.press('Enter')
+    await page.getByTestId('choose-white').focus()
+    await page.keyboard.press('Enter')
     await expect(page.locator('.move-button')).toHaveCount(0)
 
     await page.close()
@@ -393,6 +399,8 @@ test('the result dialog opens again for a second finished game', async ({
   // A new game is started with the New game control beside the board:
   // the board is back at the start and the one-line result is gone.
   await page.getByTestId('new-game-button').click()
+  // New game asks for a colour first; the player keeps White.
+  await page.getByTestId('choose-white').click()
   await expect(page.getByTestId('game-result')).toHaveCount(0)
   await expect(page.locator('[data-square="e2"] [data-piece]')).toBeVisible()
 

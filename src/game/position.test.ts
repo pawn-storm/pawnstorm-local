@@ -1,6 +1,21 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { START_FEN, linkPositionFrom } from './position'
+import { START_FEN, linkColorFrom, linkPositionFrom } from './position'
+
+describe('linkColorFrom', () => {
+  it('plays Black when the link asks for it, beside other parameters', () => {
+    expect(linkColorFrom('?color=black')).toBe('black')
+    expect(linkColorFrom('?engine=test&color=black&fen=x')).toBe('black')
+  })
+
+  it('plays White without the parameter or with any other value', () => {
+    expect(linkColorFrom('')).toBe('white')
+    expect(linkColorFrom('?color=white')).toBe('white')
+    expect(linkColorFrom('?color=')).toBe('white')
+    expect(linkColorFrom('?color=BLACK')).toBe('white')
+    expect(linkColorFrom('?color=red')).toBe('white')
+  })
+})
 
 describe('START_FEN', () => {
   it('is the standard starting position with white to move', () => {
