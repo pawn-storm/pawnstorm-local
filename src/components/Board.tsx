@@ -88,14 +88,20 @@ export function Board({
   // game that leaves the game behind clears it with the game: the next
   // finished game opens its dialog again instead of inheriting the
   // dismissal of a game that is no longer played.
+  //
+  // A game opened from a save (PSL-20) comes back already finished and
+  // carries its result from the start: that is what the reload is meant
+  // to restore, not a surprise dialog, so the dialog stays shut for a
+  // game that was restored rather than played on this page.
   const [dismissedFor, setDismissedFor] = useState<{
     game: Game
     gameId: number
   } | null>(null)
   const resultOpen =
-    dismissedFor === null ||
-    dismissedFor.game !== game ||
-    dismissedFor.gameId !== gameId
+    game.restored === false &&
+    (dismissedFor === null ||
+      dismissedFor.game !== game ||
+      dismissedFor.gameId !== gameId)
   const boardRef = useRef<HTMLDivElement>(null)
   // The Game is mutable; subscribing through useSyncExternalStore is what
   // makes an accepted move re-render the board with the new position.

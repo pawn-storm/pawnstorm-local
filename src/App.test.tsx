@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import packageJson from '../package.json'
 import App from './App'
+import { SAVED_GAME_KEY, saveGame } from './game/saved-game'
+import { START_FEN } from './game/position'
 import { setAudioContextForTests, setMuted } from './sound/sound'
 
 // The real engine loads a Stockfish wasm worker, which needs a browser; the
@@ -937,5 +939,259 @@ describe('App resignation', () => {
         ?.getAttribute('data-piece'),
     ).toBe('wP')
     expect(screen.getByTestId('resign-button')).toBeEnabled()
+  })
+})
+
+describe('saved game', () => {
+  /** Writes a save of a game played to Black's third move. */
+  function savePlayed(): void {
+    saveGame({
+      moves: ['e4', 'e5', 'Nf3'],
+      fen: START_FEN,
+      color: 'black',
+      orientation: 'black',
+      level: 5,
+    })
+  }
+
+  /** The squares holding a piece of the given code, read from the board. */
+  function squaresOf(container: HTMLElement, code: string): string[] {
+    const squares: string[] = []
+    for (const el of container.querySelectorAll('[data-piece]')) {
+      if (el.getAttribute('data-piece') !== code) continue
+      const square = (el.closest('[data-square]') as HTMLElement).getAttribute(
+        'data-square',
+      )
+      if (square !== null) squares.push(square)
+    }
+    return squares
+  }
+
+  it('saves the running game after every move', async () => {
+    engineReady()
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    // The move is on the board and the save holds it, with the start
+    // position, the player's colour and the level beside it.
+    await vi.waitFor(() => {
+      const raw = localStorage.getItem(SAVED_GAME_KEY)
+      expect(raw).not.toBeNull()
+      const saved = JSON.parse(raw as string) as Record<string, unknown>
+      expect(saved.moves).toContain('e4')
+      expect(saved.fen).toBe(START_FEN)
+    })
+  })
+
+  it('restores the saved game on load: moves, colour, orientation, level', () => {
+    engineReady()
+    savePlayed()
+    const { container } = render(<App />)
+    // The moves stand where the save left them: White's pawn on e4 and
+    // the knight on f3, Black's pawn on e5.
+    expect(squaresOf(container, 'wP')).toContain('e4')
+    expect(squaresOf(container, 'wN')).toContain('f3')
+    expect(squaresOf(container, 'bP')).toContain('e5')
+    // The board faces Black's side, as the save carries.
+    expect(squaresOf(container, 'bK')).toContain('e8')
+    // The strength control shows the saved level.
+    expect(screen.getByTestId('strength-select')).toHaveValue('5')
+    expect(screen.getByTestId('engine-status')).toHaveTextContent(
+      'Engine ready · level 5',
+    )
+  })
+
+  it('lets a restored game go on from where it was left', async () => {
+    engineReady()
+    // Black is to move and the player holds Black: the engine waits for
+    // the player, who plays the saved game on.
+    engineBestMove.mockReturnValue('b8c6')
+    saveGame({
+      moves: ['e4', 'e5', 'Nf3'],
+      fen: START_FEN,
+      color: 'black',
+      orientation: 'black',
+      level: 3,
+    })
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(container.querySelector('[data-square="b8"]')!)
+    await user.click(container.querySelector('[data-square="c6"]')!)
+    await vi.waitFor(() => expect(squaresOf(container, 'bN')).toContain('c6'))
+  })
+
+  it('restores a finished game with its result and opens no dialog', () => {
+    engineReady()
+    // The mate position the story's result tests play to: White mates
+    // with Ra8. The save carries the result the dialog showed.
+    saveGame({
+      moves: ['Ra8'],
+      fen: '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1',
+      color: 'white',
+      orientation: 'white',
+      level: 3,
+      result: { kind: 'checkmate', winner: 'white' },
+    })
+    const { container } = render(<App />)
+    // The final position and the result line stand, and no dialog opens.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('game-result')).toHaveTextContent(
+      'Checkmate. You win.',
+    )
+    // The rook stands on a8: the mate was played there, and the black
+    // king was taken from its square in the same move.
+    expect(squaresOf(container, 'wR')).toContain('a8')
+  })
+
+  it('lets a restored resignation open the game again with New game', async () => {
+    engineReady()
+    saveGame({
+      moves: ['e4', 'e5'],
+      fen: START_FEN,
+      color: 'white',
+      orientation: 'white',
+      level: 3,
+      result: { kind: 'resignation', loser: 'white' },
+    })
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    expect(screen.getByTestId('game-result')).toHaveTextContent(
+      'You resigned. The engine wins.',
+    )
+    // New game discards the finished saved game: the dialogs are gone
+    // and the board is back at the start.
+    await user.click(screen.getByTestId('new-game-button'))
+    await user.click(screen.getByTestId('choose-white'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByTestId('game-result')).toBeNull()
+    expect(
+      container
+        .querySelector('[data-square="e2"] [data-piece]')
+        ?.getAttribute('data-piece'),
+    ).toBe('wP')
+  })
+
+  it('replaces the saved game when New game is pressed', async () => {
+    engineReady()
+    savePlayed()
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    // The saved game is restored...
+    expect(squaresOf(container, 'bP')).toContain('e5')
+    // ...and New game, choosing Black, replaces the save with the new
+    // game so a reload shows the new one, not the old.
+    await user.click(screen.getByTestId('new-game-button'))
+    await user.click(screen.getByTestId('choose-black'))
+    const raw = localStorage.getItem(SAVED_GAME_KEY)
+    expect(raw).not.toBeNull()
+    const saved = JSON.parse(raw as string) as Record<string, unknown>
+    expect(saved.moves).toEqual([])
+    expect(saved.color).toBe('black')
+  })
+
+  it('opens a link position over the saved game and replaces the save', () => {
+    engineReady()
+    savePlayed()
+    const before = window.location.href
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}?fen=${encodeURIComponent(
+        'k7/4P3/8/8/8/8/8/4K3 w - - 0 1',
+      )}`,
+    )
+    try {
+      const { container } = render(<App />)
+      // The link's position stands instead of the saved game.
+      expect(squaresOf(container, 'wK')).toEqual(['e1'])
+      expect(squaresOf(container, 'bK')).toEqual(['a8'])
+      // The save was replaced: the old game is not stored.
+      const raw = localStorage.getItem(SAVED_GAME_KEY)
+      expect(raw).not.toBeNull()
+      const saved = JSON.parse(raw as string) as Record<string, unknown>
+      expect(saved.fen).toBe('k7/4P3/8/8/8/8/8/4K3 w - - 0 1')
+      expect(saved.moves).toEqual([])
+    } finally {
+      window.history.replaceState(null, '', before)
+    }
+  })
+
+  it('starts a normal game when the save is damaged', () => {
+    engineReady()
+    localStorage.setItem(SAVED_GAME_KEY, '{not json')
+    const { container } = render(<App />)
+    // The page loads normally with a normal new game: no message, no
+    // dialog, thirty-two pieces on the board.
+    expect(screen.queryByTestId('fen-message')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(container.querySelectorAll('[data-piece]')).toHaveLength(32)
+  })
+
+  it('starts a normal game when the save is from another version', () => {
+    engineReady()
+    localStorage.setItem(
+      SAVED_GAME_KEY,
+      JSON.stringify({
+        version: 999,
+        moves: ['e4'],
+        fen: START_FEN,
+        color: 'white',
+        orientation: 'white',
+        level: 3,
+      }),
+    )
+    const { container } = render(<App />)
+    expect(screen.queryByTestId('fen-message')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(container.querySelectorAll('[data-piece]')).toHaveLength(32)
+  })
+
+  it('starts a normal game when the saved moves cannot replay', () => {
+    engineReady()
+    saveGame({
+      moves: ['e4', 'zz9'],
+      fen: START_FEN,
+      color: 'white',
+      orientation: 'white',
+      level: 3,
+    })
+    const { container } = render(<App />)
+    expect(screen.queryByTestId('fen-message')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(container.querySelectorAll('[data-piece]')).toHaveLength(32)
+  })
+
+  it('keeps a restored game at a finished position playable', async () => {
+    engineReady()
+    // A save with no stored result whose position merely reads as
+    // finished: the game is not frozen at the position the save happened
+    // to hold. The player plays on — e4 is legal, the position is a game
+    // to play in — and the move is saved.
+    engineBestMove.mockReturnValue('b8c6')
+    saveGame({
+      moves: [],
+      fen: 'rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      color: 'white',
+      orientation: 'white',
+      level: 3,
+    })
+    const { container } = render(<App />)
+    const user = userEvent.setup()
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await vi.waitFor(() => {
+      const raw = localStorage.getItem(SAVED_GAME_KEY)
+      expect(raw).not.toBeNull()
+      const saved = JSON.parse(raw as string) as Record<string, unknown>
+      expect(saved.moves).toContain('e4')
+    })
+    // The engine replied and the game goes on.
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('[data-square="c6"] [data-piece]'),
+      ).not.toBeNull(),
+    )
+    expect(screen.queryByTestId('game-result')).toBeNull()
   })
 })
