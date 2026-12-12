@@ -25,6 +25,21 @@ export function linkPositionFrom(search: string): LinkPosition {
 }
 
 /**
+ * The position pasted into the "Start from position" field: trimmed
+ * whitespace around a FEN is ignored. Nothing but whitespace is
+ * `missing` — nothing to start from yet. A FEN chess.js will not accept
+ * is `invalid`, and the page says so beside the field. Anything else is
+ * the position to start from.
+ */
+export function pastedPositionFrom(text: string): LinkPosition {
+  const fen = text.trim()
+  if (fen === '') return { ok: false, reason: 'missing' }
+  return validateFen(fen).ok
+    ? { ok: true, fen }
+    : { ok: false, reason: 'invalid' }
+}
+
+/**
  * The colour the page's `color` URL parameter asks the player to play,
  * read once from `search`: `black` only for exactly `color=black`, White
  * for anything else or no parameter. With `fen`, a link can open a

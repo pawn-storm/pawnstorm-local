@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
 import { ColorPicker } from './components/ColorPicker'
 import { MoveList } from './components/MoveList'
+import { PositionDialog } from './components/PositionDialog'
 import { ResignDialog } from './components/ResignDialog'
 import { useEngine } from './engine'
 import {
@@ -12,6 +13,7 @@ import {
 import type { EngineStatus } from './engine'
 import { Game } from './game/game'
 import { hintArrowFor, hintTextFor } from './game/hint'
+import { pgnFor } from './game/pgn'
 import { linkColorFrom, linkPositionFrom } from './game/position'
 import { clearSavedGame, restoredGame, saveGame } from './game/saved-game'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
@@ -112,6 +114,13 @@ export default function App() {
   // does not change when it is confirmed; the page re-renders from this
   // state as the game ends.
   const [confirmingResign, setConfirmingResign] = useState(false)
+  // The "Start from position" dialog stands until the player pastes a
+  // valid FEN or cancels it; the game below it is untouched meanwhile.
+  const [pastingPosition, setPastingPosition] = useState(false)
+  // The short note the Copy PGN button leaves: what it has to say about
+  // the clipboard. It goes with the game it was written for, so a stale
+  // "copied" never survives a new game.
+  const [pgnNote, setPgnNote] = useState<string | null>(null)
   // The colour the player plays: the saved colour when a game was
   // restored, White unless the link asks for Black.
   const [playerColor, setPlayerColor] = useState<'white' | 'black'>(
@@ -221,6 +230,44 @@ export default function App() {
   useEffect(() => {
     engine?.setStrengthLevel(level)
   }, [engine, level])
+
+  // The copied note goes with the game it was copied from: every new
+  // game leaves it behind, so the page never claims a copy of a game
+  // the player has left.
+  useEffect(() => {
+    setPgnNote(null)
+  }, [gameId])
+
+  /**
+   * Saves the game so far as a .pgn file: the text the PGN export writes,
+   * handed to the browser as a download. The object URL is released a
+   * moment after the click, once the browser has read the blob.
+   */
+  const downloadPgn = (): void => {
+    const url = URL.createObjectURL(
+      new Blob([pgnFor(game)], { type: 'application/x-chess-pgn' }),
+    )
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'pawnstorm.pgn'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  /**
+   * Copies the same text the Download button saves to the clipboard, and
+   * says so — or says it could not when the clipboard refuses.
+   */
+  const copyPgn = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(pgnFor(game))
+      setPgnNote('PGN copied to the clipboard.')
+    } catch {
+      setPgnNote('The PGN could not be copied to the clipboard.')
+    }
+  }
 
   // The engine searches while the player has just moved and the game
   // still goes on: the same condition that blocks the board's input
@@ -393,6 +440,27 @@ export default function App() {
           >
             {hintBusy ? 'Hint…' : 'Hint'}
           </button>
+          <button
+            type="button"
+            data-testid="download-pgn-button"
+            onClick={downloadPgn}
+          >
+            Download PGN
+          </button>
+          <button
+            type="button"
+            data-testid="copy-pgn-button"
+            onClick={() => void copyPgn()}
+          >
+            Copy PGN
+          </button>
+          <button
+            type="button"
+            data-testid="start-position-button"
+            onClick={() => setPastingPosition(true)}
+          >
+            Start from position
+          </button>
         </div>
         <label className="strength-control">
           <span className="strength-label">Engine strength</span>
@@ -409,6 +477,11 @@ export default function App() {
           </select>
         </label>
       </div>
+      {pgnNote !== null && (
+        <p className="pgn-note" data-testid="pgn-note" role="status">
+          {pgnNote}
+        </p>
+      )}
       {confirmingResign && (
         <ResignDialog
           onResign={() => {
@@ -431,6 +504,21 @@ export default function App() {
             setGameId((id) => id + 1)
           }}
           onCancel={() => setPickingColor(false)}
+        />
+      )}
+      {pastingPosition && (
+        <PositionDialog
+          onStart={(fen) => {
+            setPastingPosition(false)
+            // A game already sitting on the pasted position is put back
+            // to its opening first: newGame's untouched-opening guard
+            // would otherwise keep the old game alive, and the new game
+            // must start from the position with nothing played into it.
+            if (fen === game.fen) game.newGame()
+            game.newGame(fen)
+            setGameId((id) => id + 1)
+          }}
+          onCancel={() => setPastingPosition(false)}
         />
       )}
       <footer className="app-footer">
