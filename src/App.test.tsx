@@ -785,13 +785,33 @@ describe('hint (PSL-19)', () => {
     engineReady()
     // The scripted engine answers after a pause, the way a real one
     // does: right after the press, before the answer can land, the
-    // button must be disabled and say the hint is on its way.
+    // button must be disabled and say the hint is on its way. The
+    // press flips hintBusy through React state and the scripted
+    // engine's answer starts a 20 ms timer, so on a loaded runner the
+    // immediate read can pass through the whole busy window; the
+    // pause is stretched to a release the test controls here, so the
+    // reads below see the refused press itself and not a timing
+    // window, and the answer still lands through the scripted
+    // engine's own promise.
+    let releaseHint!: () => void
+    const release = new Promise<void>((resolve) => {
+      releaseHint = resolve
+    })
+    engineHintMove.mockImplementation((async () => {
+      await release
+      return 'g1f3'
+    }) as unknown as () => string)
     render(<App />)
     const user = userEvent.setup()
 
     await user.click(screen.getByTestId('hint-button'))
-    expect(screen.getByTestId('hint-button')).toBeDisabled()
+    // waitFor reads the disabled button once the press's state has
+    // rendered, however far the event loop ran ahead of the read.
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('hint-button')).toBeDisabled(),
+    )
     expect(screen.getByTestId('hint-button')).toHaveTextContent('Hint…')
+    releaseHint()
 
     await vi.waitFor(() => {
       expect(screen.getByTestId('hint-button')).toBeEnabled()
