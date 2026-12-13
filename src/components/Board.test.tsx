@@ -676,3 +676,298 @@ describe('board orientation', () => {
     expect(game.history).toEqual([])
   })
 })
+
+describe('keyboard cursor (PSL-22)', () => {
+  /** Puts the focus on the cursor button, as a Tab to the board does. */
+  function focusCursorButton() {
+    act(() => {
+      screen.getByTestId('cursor-square').focus()
+    })
+  }
+
+  /** Presses a key on the focused element, as a real keypress does. */
+  function pressKey(key: string) {
+    act(() => {
+      fireEvent.keyDown(document.activeElement!, { key })
+    })
+  }
+
+  /** Walks the cursor the given number of screen steps. */
+  function walk(steps: number, key: string) {
+    for (let i = 0; i < steps; i++) pressKey(key)
+  }
+
+  it('puts the cursor on the screen bottom-left as the board Tab stop', () => {
+    const game = new Game()
+    render(<Board game={game} />)
+
+    const cursor = screen.getByTestId('cursor-square')
+    // The cursor starts at the screen's bottom-left: a1 in the White
+    // orientation, where the White rook stands.
+    expect(cursor).toHaveAttribute('aria-label', 'a1, white rook')
+    expect(cursor).toHaveAttribute('tabindex', '0')
+    // The layer holds one button per screen square and the cursor is
+    // its only Tab stop; the rest are reached with the arrows alone.
+    const buttons = screen
+      .getByTestId('board-overlay')
+      .querySelectorAll('button')
+    expect(buttons).toHaveLength(64)
+    expect(
+      [...buttons].filter((button) => button.getAttribute('tabindex') === '0'),
+    ).toHaveLength(1)
+    // The cursor is not focused on load: the page opens on its first
+    // control, not on the board.
+    expect(document.activeElement).not.toBe(cursor)
+  })
+
+  it('walks the cursor with the arrow keys and stops at the edges', () => {
+    const game = new Game()
+    render(<Board game={game} />)
+    focusCursorButton()
+
+    pressKey('ArrowUp')
+    // Up moves the cursor up the screen: from a1 to a2, where the
+    // White pawn of the start position stands.
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'a2, white pawn',
+    )
+    // The focus walks with the cursor, so the next arrow keeps walking.
+    expect(document.activeElement).toBe(screen.getByTestId('cursor-square'))
+    // The cursor stops at the board's edges: Left from a2 stays put.
+    pressKey('ArrowLeft')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'a2, white pawn',
+    )
+    // Six Ups from a2 reach a8 and a seventh stops there.
+    walk(6, 'ArrowUp')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'a8, black rook',
+    )
+    pressKey('ArrowUp')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'a8, black rook',
+    )
+    // Rights walk the top rank across to h8.
+    walk(7, 'ArrowRight')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'h8, black rook',
+    )
+  })
+
+  it('picks a piece up with Enter and plays it from a legal square', () => {
+    const game = new Game()
+    const { container } = render(<Board game={game} />)
+    focusCursorButton()
+
+    // Walk the cursor from a1 to e2: up one screen row, right four.
+    pressKey('ArrowUp')
+    walk(4, 'ArrowRight')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'e2, white pawn',
+    )
+    pressKey('Enter')
+    // The pawn is picked up: its legal destinations are marked.
+    expect(
+      container.querySelector(
+        '[data-square="e3"] [data-highlight="highlight-legal-move"]',
+      ),
+    ).toBeInTheDocument()
+    // Up twice walks the cursor to e4, and Enter puts the pawn down.
+    walk(2, 'ArrowUp')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'e4',
+    )
+    pressKey('Enter')
+    // The move is played and announced in the player's words.
+    expect(pieceOn(container, 'e4')).toBe('wP')
+    expect(pieceOn(container, 'e2')).toBeNull()
+    expect(game.history.map((move) => move.san)).toEqual(['e4'])
+    expect(screen.getByTestId('move-announcement')).toHaveTextContent(
+      'You played pawn to e4',
+    )
+  })
+
+  it('drops the picked-up piece with Escape without playing anything', () => {
+    const game = new Game()
+    const { container } = render(<Board game={game} />)
+    focusCursorButton()
+
+    pressKey('ArrowUp')
+    walk(4, 'ArrowRight')
+    pressKey('Enter')
+    // Escape drops the pawn: the marks go away...
+    pressKey('Escape')
+    expect(
+      container.querySelector(
+        '[data-square="e3"] [data-highlight="highlight-legal-move"]',
+      ),
+    ).not.toBeInTheDocument()
+    // ...and nothing is played: walking to e4 and pressing Enter there
+    // no longer makes a move, because nothing is picked up.
+    walk(2, 'ArrowUp')
+    pressKey('Enter')
+    expect(game.history).toEqual([])
+    expect(pieceOn(container, 'e2')).toBe('wP')
+    expect(screen.getByTestId('move-announcement')).toHaveTextContent('')
+  })
+
+  it('announces the engine reply through the live region', async () => {
+    const game = new Game()
+    const created = scriptedEngine('normal', 'bestmove e7e5')
+    try {
+      const { container } = render(<Board game={game} engine={created} />)
+
+      clickSquare(container, 'e2')
+      clickSquare(container, 'e4')
+      // The engine's reply is announced in the engine's words.
+      await vi.waitFor(() =>
+        expect(screen.getByTestId('move-announcement')).toHaveTextContent(
+          'Engine played pawn to e5',
+        ),
+      )
+    } finally {
+      created.dispose()
+    }
+  })
+
+  it('keeps the cursor on the same screen square when the board flips', () => {
+    const game = new Game()
+    const { rerender } = render(<Board game={game} />)
+    focusCursorButton()
+
+    // Walk the cursor to e5: up four screen rows, right four columns.
+    walk(4, 'ArrowUp')
+    walk(4, 'ArrowRight')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'e5',
+    )
+
+    // Flipping the board leaves the cursor where it is on the screen;
+    // only the square under it changes — e5 becomes d4 when the board
+    // faces Black.
+    rerender(<Board game={game} orientation="black" />)
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'd4',
+    )
+    // The focus stays on the cursor button through the flip.
+    expect(document.activeElement).toBe(screen.getByTestId('cursor-square'))
+    // Up still moves the cursor up the screen: d4 to d3.
+    pressKey('ArrowUp')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'd3',
+    )
+  })
+
+  it('plays a promotion from the keyboard and returns the focus', () => {
+    // The White pawn on e7 one step from promoting on e8; the Black
+    // pawn on e2 keeps material on the board, so the promotion cannot
+    // end the game as a draw by insufficient material.
+    const game = new Game('7k/4P3/8/8/8/8/4p3/7K w - - 0 1')
+    const { container } = render(<Board game={game} />)
+    focusCursorButton()
+
+    // Walk the cursor from a1 to e7, the pawn: up six rows, right four.
+    walk(6, 'ArrowUp')
+    walk(4, 'ArrowRight')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'e7, white pawn',
+    )
+    pressKey('Enter')
+    // Up walks the cursor to e8, and Enter offers the move to the
+    // picker instead of playing it.
+    pressKey('ArrowUp')
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'e8',
+    )
+    pressKey('Enter')
+    // The picker is open and the queen — the first choice — holds the
+    // focus.
+    expect(
+      screen.getByRole('dialog', { name: 'Choose a piece' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Promote to queen' }),
+    ).toHaveFocus()
+    // Choosing the knight plays the promotion...
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Promote to knight' }))
+    })
+    expect(pieceOn(container, 'e8')).toBe('wN')
+    expect(pieceOn(container, 'e7')).toBeNull()
+    expect(game.turn).toBe('black')
+    // ...announces it in the player's words...
+    expect(screen.getByTestId('move-announcement')).toHaveTextContent(
+      'You promoted to a knight on e8',
+    )
+    // ...and hands the focus back to the cursor on the promotion
+    // square.
+    expect(screen.getByTestId('cursor-square')).toHaveFocus()
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'e8, white knight',
+    )
+  })
+
+  it('cancels a keyboard promotion with Escape and returns the focus', () => {
+    const game = new Game('7k/4P3/8/8/8/8/4p3/7K w - - 0 1')
+    const { container } = render(<Board game={game} />)
+    focusCursorButton()
+
+    walk(6, 'ArrowUp')
+    walk(4, 'ArrowRight')
+    pressKey('Enter')
+    pressKey('ArrowUp')
+    pressKey('Enter')
+    expect(
+      screen.getByRole('dialog', { name: 'Choose a piece' }),
+    ).toBeInTheDocument()
+    // Escape cancels: nothing is played and the pawn stays put.
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' })
+    })
+    expect(
+      screen.queryByRole('dialog', { name: 'Choose a piece' }),
+    ).not.toBeInTheDocument()
+    expect(pieceOn(container, 'e7')).toBe('wP')
+    expect(game.history).toEqual([])
+    // The focus returns to the cursor square.
+    expect(screen.getByTestId('cursor-square')).toHaveFocus()
+  })
+
+  it('starts the cursor over and clears the announcement for a new game', () => {
+    const game = new Game()
+    const { container, rerender } = render(<Board game={game} gameId={1} />)
+    focusCursorButton()
+
+    // The cursor walks away from the bottom-left and a move is played
+    // and announced.
+    pressKey('ArrowUp')
+    clickSquare(container, 'e2')
+    clickSquare(container, 'e4')
+    expect(screen.getByTestId('move-announcement')).toHaveTextContent(
+      'You played pawn to e4',
+    )
+
+    // A new game — the page bumps its gameId — starts the cursor at the
+    // screen's bottom-left again and clears the announcement, so the
+    // new game is not announced with the old game's words.
+    rerender(<Board game={game} gameId={2} />)
+    expect(screen.getByTestId('cursor-square')).toHaveAttribute(
+      'aria-label',
+      'a1, white rook',
+    )
+    expect(screen.getByTestId('move-announcement')).toHaveTextContent('')
+  })
+})

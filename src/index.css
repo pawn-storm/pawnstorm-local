@@ -7,6 +7,9 @@
   --bg: #f4f5ef;
   --ink: #1c2117;
   --muted: #5a6352;
+  /* The focus outline's ink: dark on the light theme, so the ring
+     reads against the light page and the board's squares. */
+  --focus-ring: #1c2117;
   font-family:
     system-ui,
     -apple-system,
@@ -22,6 +25,9 @@
   --bg: #151912;
   --ink: #e8ece2;
   --muted: #a2ab99;
+  /* The focus outline's ink: light on the dark theme, so the ring
+     reads against the dark page and the board's squares. */
+  --focus-ring: #e8ece2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,11 +36,36 @@
     --bg: #151912;
     --ink: #e8ece2;
     --muted: #a2ab99;
+    --focus-ring: #e8ece2;
   }
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* Every focusable control shows a visible focus outline when it takes
+   the focus from the keyboard (PSL-22): the ring is drawn in the
+   theme's own focus ink, so it reads in both themes. Controls that
+   already carry their own focus styling keep it; the outline is the
+   one every control shares. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Carries text for a screen reader and nothing else: the move
+   announcement lives here, off the page's sight. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 body {
@@ -465,6 +496,41 @@ body {
   @media (min-width: 901px), (max-width: 900px) and (min-height: 501px) {
     width: min(100%, 560px, calc(100dvh - 161px));
   }
+}
+
+/* The board canvas (PSL-22): the library's board with the keyboard
+   cursor layer over it. The wrapper is the positioning context the
+   overlay sits in; it holds the library's board alone — the result
+   line and the other children of .board stay out of it — so the
+   wrapper's box is exactly the board's box at every size. */
+.board-canvas {
+  position: relative;
+}
+
+/* The keyboard cursor layer: one focusable button per screen square
+   over the library's board. The layer and its buttons are out of the
+   pointer's way — the mouse and touch reach the library's own squares
+   — while the keyboard reaches the buttons: the cursor is the focus,
+   and the global focus outline is the visible cursor. */
+.board-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  pointer-events: none;
+}
+
+.board-overlay button {
+  /* The buttons draw nothing of their own: the library's board
+     underneath draws the squares and the pieces. They exist to be
+     focused, named and keyed, and the focus outline marks the cursor. */
+  appearance: none;
+  background: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
 }
 
 .app-footer {

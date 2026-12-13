@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { Chessboard } from 'react-chessboard'
 import type {
@@ -14,7 +15,17 @@ import type {
   SquareHandlerArgs,
   SquareRenderer,
 } from 'react-chessboard'
+import type { Color, PieceSymbol } from 'chess.js'
 import type { ChessEngine } from '../engine'
+import { moveAnnouncement, squareName } from '../game/announce'
+import {
+  DEFAULT_CURSOR,
+  cursorFor,
+  moveCursor,
+  squareAt,
+  type Cursor,
+  type CursorDirection,
+} from '../game/cursor'
 import type { Game } from '../game/game'
 import type { HintArrow } from '../game/hint'
 import { squareHighlights } from '../game/highlights'
@@ -23,6 +34,14 @@ import { resultText } from '../game/result'
 import { PromotionPicker } from './PromotionPicker'
 import type { PromotionLetter } from './PromotionPicker'
 import { ResultDialog } from './ResultDialog'
+
+/** The arrow keys that walk the cursor, in screen terms. */
+const DIRECTION_KEYS: Record<string, CursorDirection> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+}
 
 export type BoardProps = {
   game: Game
@@ -74,14 +93,29 @@ export function Board({
 }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
   /**
+   * Where the keyboard cursor sits on the screen: a row and column
+   * counted from the top-left of the board as drawn, not a square —
+   * flipping the board leaves the cursor where it is and only changes
+   * the square under it (PSL-22).
+   */
+  const [cursor, setCursor] = useState<Cursor>(DEFAULT_CURSOR)
+  /**
+   * The line announcing the last played move, for the polite live
+   * region; null until a move has been played in this game.
+   */
+  const [announcement, setAnnouncement] = useState<string | null>(null)
+  /**
    * The promotion waiting for a piece choice: the squares of the pawn's
-   * move and the picker's position in the viewport. While it stands, no
-   * move is played until a piece is chosen.
+   * move, the picker's position in the viewport, and whether the move
+   * was offered from the keyboard — a keyboard promotion hands the
+   * focus back to the cursor square when the picker closes. While it
+   * stands, no move is played until a piece is chosen.
    */
   const [promotion, setPromotion] = useState<{
     from: string
     to: string
     square: { top: number; left: number; size: number }
+    fromKeyboard: boolean
   } | null>(null)
   // The dialog is dismissed once per game. The dismissal is remembered
   // with the game and the game identity it was dismissed for, so a New
@@ -103,6 +137,13 @@ export function Board({
       dismissedFor.game !== game ||
       dismissedFor.gameId !== gameId)
   const boardRef = useRef<HTMLDivElement>(null)
+  /**
+   * One entry per screen square, in screen row-major order (the order
+   * the cursor layer renders them in): the cursor layer's own button
+   * nodes, so an arrow key or a closed keyboard picker can move the
+   * focus to the square the cursor names.
+   */
+  const squareButtons = useRef<(HTMLButtonElement | null)[]>([])
   // The Game is mutable; subscribing through useSyncExternalStore is what
   // makes an accepted move re-render the board with the new position.
   const fen = useSyncExternalStore(game.subscribe, game.getSnapshot)
@@ -114,6 +155,43 @@ export function Board({
   // board is only interactive on the player's turn and only between the
   // engine's searches.
   const thinking = engine !== undefined && game.turn !== playerColor
+
+  // A new game leaves the game that was behind: the cursor starts again
+  // at the screen's bottom-left and the last announcement is cleared
+  // with it, so the new game is not announced with the old game's words.
+  // The board component itself is not remounted for a new game, so the
+  // reset has to happen here.
+  useEffect(() => {
+    setCursor(DEFAULT_CURSOR)
+    setAnnouncement(null)
+  }, [gameId])
+
+  // The library draws every piece as a focusable drag handle — a div
+  // with role="button", tabindex="0" and no accessible name, the drag
+  // library's own defaults. The handles are a pointer affordance only:
+  // the board's keyboard and screen-reader interface is the cursor
+  // layer over the board, which names every square. The handles are
+  // therefore taken out of the tab order and the accessibility tree,
+  // so they neither break the board's Tab order nor fail an axe scan.
+  // The library re-renders pieces as the position changes, so a
+  // MutationObserver keeps the patch on every handle it creates.
+  useEffect(() => {
+    const root = boardRef.current
+    if (root === null) return
+    const quietenHandles = () => {
+      const handles = root.querySelectorAll(
+        '[role="button"][aria-roledescription="draggable"]',
+      )
+      for (const handle of handles) {
+        handle.setAttribute('tabindex', '-1')
+        handle.setAttribute('aria-hidden', 'true')
+      }
+    }
+    quietenHandles()
+    const observer = new MutationObserver(quietenHandles)
+    observer.observe(root, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
 
   // After an accepted player move, ask the engine for a move of its own
   // and play it through the same Game code, so the rules stay in one
@@ -160,8 +238,20 @@ export function Board({
         // The move is applied only when it is still the engine's turn: a
         // fast remount or a finished game must not get a stale reply. The
         // UCI move can carry a promotion letter (e7e8q); Game.move reads
-        // the promotion itself.
-        game.move(move.slice(0, 2), move.slice(2, 4), move.slice(4))
+        // the promotion itself. A move that is announced is announced
+        // with the words the game itself recorded, so the announcement
+        // and the move list always say the same move.
+        const played = game.move(
+          move.slice(0, 2),
+          move.slice(2, 4),
+          move.slice(4),
+        )
+        if (played) {
+          const last = game.history.at(-1)
+          if (last !== undefined) {
+            setAnnouncement(moveAnnouncement('Engine', last))
+          }
+        }
       } catch {
         // The engine failed (or became unavailable mid-search): the move
         // stays played and the page reports the engine cannot reply,
@@ -188,6 +278,16 @@ export function Board({
   )
 
   /**
+   * Moves the focus to the cursor layer's button at a screen position,
+   * so the cursor and the focus never part company: an arrow key that
+   * walks the cursor also walks the focus, and a keyboard promotion
+   * that closes hands the focus back to the square it promotes on.
+   */
+  const focusCursor = useCallback((cursor: Cursor) => {
+    squareButtons.current[cursor.row * 8 + cursor.col]?.focus()
+  }, [])
+
+  /**
    * Where the promotion picker opens: over the promotion square, in
    * viewport pixels, measured from the square's own node so the picker
    * covers the square it promotes on at any board size.
@@ -202,10 +302,13 @@ export function Board({
   /**
    * Offers the move to the picker when it would promote, and plays it
    * otherwise. Returns whether the move was played; a promotion is not
-   * played here — choosing a piece in the picker plays it.
+   * played here — choosing a piece in the picker plays it. A played
+   * move is announced through the polite live region; `fromKeyboard`
+   * marks a move offered from the keyboard cursor, so the picker knows
+   * to hand the focus back to the cursor square when it closes.
    */
   const offerOrMove = useCallback(
-    (from: string, to: string): boolean => {
+    (from: string, to: string, fromKeyboard = false): boolean => {
       if (game.turn !== playerColor) return false
       // The board refuses to move once the game is over, the same way
       // Game.move does.
@@ -214,15 +317,86 @@ export function Board({
       if (pieces.length > 0) {
         const square = measureSquare(to)
         if (square === null) return false
-        setPromotion({ from, to, square })
+        setPromotion({ from, to, square, fromKeyboard })
         setSelected(null)
         return false
       }
       const moved = game.move(from, to)
+      if (moved) {
+        const last = game.history.at(-1)
+        if (last !== undefined) {
+          setAnnouncement(moveAnnouncement('You', last))
+        }
+      }
       setSelected(null)
       return moved
     },
     [game, measureSquare, playerColor],
+  )
+
+  /**
+   * The keys the cursor layer answers: the arrows walk the cursor up,
+   * down, left and right the screen — always the screen, whichever way
+   * the board is flipped and whichever colour the player holds — and
+   * clamp at the board's edges. Enter and Space pick the piece under
+   * the cursor up, put it down on a legal destination, or drop the
+   * selection; Escape drops it without playing anything. While the
+   * promotion picker stands every key belongs to it, and while the
+   * engine thinks no piece moves.
+   */
+  const handleOverlayKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      // The promotion picker is the only dialog on screen while it
+      // stands: every key belongs to it.
+      if (promotion !== null) return
+      const direction = DIRECTION_KEYS[event.key]
+      if (direction !== undefined) {
+        // The arrows walk the cursor whichever way the board is
+        // flipped and whichever turn it is: the screen is what moves.
+        event.preventDefault()
+        const next = moveCursor(cursor, direction)
+        setCursor(next)
+        focusCursor(next)
+        return
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        // The engine's search owns the board while it thinks: the
+        // player's move has not been asked for yet.
+        if (thinking) return
+        const square = squareAt(cursor, orientation)
+        if (selected !== null && game.isLegalMove(selected, square)) {
+          // The piece under the cursor is the selected one and this
+          // square is a legal destination: put it down and play.
+          offerOrMove(selected, square, true)
+          return
+        }
+        if (selected === square) {
+          // The cursor stands on the selected square: drop it.
+          setSelected(null)
+          return
+        }
+        // Anywhere else: pick the piece up when it has a legal move,
+        // and clear the selection when it has none.
+        select(square)
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setSelected(null)
+      }
+    },
+    [
+      cursor,
+      focusCursor,
+      game,
+      offerOrMove,
+      orientation,
+      promotion,
+      select,
+      selected,
+      thinking,
+    ],
   )
 
   const handlePieceDragBegin = useCallback(
@@ -430,17 +604,45 @@ export function Board({
       // move or capture sound plays, and the engine reply effect picks
       // the new position up from the board's own subscription.
       const played = game.move(promotion.from, promotion.to, piece)
+      if (played) {
+        const last = game.history.at(-1)
+        if (last !== undefined) {
+          setAnnouncement(moveAnnouncement('You', last))
+        }
+      }
       setPromotion(null)
       if (played) setSelected(null)
+      // A promotion offered from the keyboard hands the focus back to
+      // the cursor square it promotes on: the picker is on its way
+      // out, and the focus must land on the cursor before it goes, or
+      // the unmounting picker would drop it to the page.
+      if (promotion.fromKeyboard) {
+        const target = cursorFor(promotion.to, orientation)
+        if (target !== null) {
+          setCursor(target)
+          focusCursor(target)
+        }
+      }
     },
-    [game, promotion],
+    [focusCursor, game, orientation, promotion],
   )
 
   const handleCancelPromotion = useCallback(() => {
     // Cancelling plays nothing: the pawn stays where it was and it is
-    // still the player's turn.
+    // still the player's turn. A keyboard promotion that is cancelled
+    // hands the focus back to the cursor square the same way a chosen
+    // one does.
+    if (promotion !== null && promotion.fromKeyboard) {
+      const target = cursorFor(promotion.to, orientation)
+      setPromotion(null)
+      if (target !== null) {
+        setCursor(target)
+        focusCursor(target)
+      }
+      return
+    }
     setPromotion(null)
-  }, [])
+  }, [focusCursor, orientation, promotion])
 
   return (
     <div
@@ -450,7 +652,58 @@ export function Board({
       role="region"
       aria-label="Chess board"
     >
-      <Chessboard options={options} />
+      {/* The board canvas: the library's board with the cursor layer
+          over it. The wrapper is the positioning context the overlay
+          sits in; it holds the library's board alone — the result line
+          and the other children of .board stay out of it — so the
+          wrapper's box is exactly the board's box and the overlay
+          covers the squares and nothing else. */}
+      <div className="board-canvas">
+        <Chessboard options={options} />
+        {/* The keyboard cursor (PSL-22): one focusable button per
+            screen square, in screen row-major order, each named with
+            its coordinate and the piece on it. The layer is taken out
+            of the pointer's way — the mouse and touch reach the
+            library's own squares — while the keyboard reaches the
+            buttons: exactly one of them is a Tab stop (the cursor's),
+            and the arrows walk the focus across the rest. */}
+        <div
+          className="board-overlay"
+          data-testid="board-overlay"
+          onKeyDown={handleOverlayKeyDown}
+        >
+          {Array.from({ length: 64 }, (_, index) => {
+            const row = Math.floor(index / 8)
+            const col = index % 8
+            const square = squareAt({ row, col }, orientation)
+            const pieceChar = pieceAt(square)
+            const piece =
+              pieceChar === undefined
+                ? null
+                : {
+                    // A FEN character names the piece; its case names
+                    // the colour: an uppercase letter is White's.
+                    t: pieceChar.toLowerCase() as PieceSymbol,
+                    c: (pieceChar === pieceChar.toUpperCase()
+                      ? 'w'
+                      : 'b') as Color,
+                  }
+            const isCursor = cursor.row === row && cursor.col === col
+            return (
+              <button
+                key={index}
+                type="button"
+                ref={(node) => {
+                  squareButtons.current[index] = node
+                }}
+                tabIndex={isCursor ? 0 : -1}
+                data-testid={isCursor ? 'cursor-square' : undefined}
+                aria-label={squareName(square, piece)}
+              />
+            )
+          })}
+        </div>
+      </div>
       {/* The hint also as words, for a screen reader; a sighted player
           reads the same words from the arrow's move. The element is
           mounted once the hint exists and never remounted while it
@@ -490,6 +743,19 @@ export function Board({
           {resultLine}
         </p>
       )}
+      {/* The move announcement (PSL-22): a polite live region carrying
+          the line for the last played move, the player's and the
+          engine's alike. The element is mounted once and never
+          remounted while the game goes on, so every announcement is
+          read when it lands. */}
+      <p
+        role="status"
+        aria-live="polite"
+        className="sr-only"
+        data-testid="move-announcement"
+      >
+        {announcement ?? ''}
+      </p>
     </div>
   )
 }

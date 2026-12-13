@@ -154,6 +154,13 @@ test('dragging a pawn to the last rank opens the picker', async ({ page }) => {
   await expect(
     page.getByRole('dialog', { name: 'Choose a piece' }),
   ).toBeAttached()
+  // The drag library under the board swallows every click for 50 ms
+  // after a drag ends, to eat the click the browser fires when a drag
+  // finishes; the picker opens exactly when the drag ends, so a click
+  // landed inside that window is lost with it. A hand cannot click
+  // that fast, but a test can: wait the window out so the choice below
+  // is the one being tested, not the library's timing.
+  await page.waitForTimeout(100)
   await page.getByRole('button', { name: 'Promote to queen' }).click()
   await expect.poll(() => pieceOn(page, 'e8')).toBe('wQ')
 })
