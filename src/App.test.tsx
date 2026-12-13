@@ -1097,6 +1097,26 @@ describe('saved game', () => {
 
   it('replaces the saved game when New game is pressed', async () => {
     engineReady()
+    // The restored game leaves White to move, so the board asks the
+    // engine for its reply the moment the page opens; the scripted
+    // engine's reply lands on a 20 ms timer, and on a loaded runner it
+    // can still be in flight when the save is read below. The answer
+    // is held until the test releases it, so the save read is of the
+    // new game itself and not of the old game's last reply landing.
+    let releaseBest!: () => void
+    const hold = new Promise<void>((resolve) => {
+      releaseBest = resolve
+    })
+    engineBestMove.mockImplementation((async () => {
+      await hold
+
+      return 'e2e4'
+    }) as unknown as () => string)
+    // The hold is released with the test's own cleanup so no search
+    // outlives the test; by then the save has been read and judged.
+    afterEach(() => {
+      releaseBest()
+    })
     savePlayed()
     const { container } = render(<App />)
     const user = userEvent.setup()
@@ -1106,6 +1126,9 @@ describe('saved game', () => {
     // game so a reload shows the new one, not the old.
     await user.click(screen.getByTestId('new-game-button'))
     await user.click(screen.getByTestId('choose-black'))
+    // The new game has written its save before the choice resolves; it
+    // is read here, with the engine's reply still held, so a reply
+    // landing after the read cannot touch what is judged.
     const raw = localStorage.getItem(SAVED_GAME_KEY)
     expect(raw).not.toBeNull()
     const saved = JSON.parse(raw as string) as Record<string, unknown>
