@@ -123,6 +123,9 @@ describe('engine strength control', () => {
     render(<App />)
     const select = screen.getByTestId('strength-select')
     expect(screen.getByText('Engine strength')).toBeInTheDocument()
+    // The select keeps its name even when the visible label hides on a
+    // narrow phone: the aria-label names it independently of the CSS.
+    expect(select).toHaveAccessibleName('Engine strength')
     expect(
       Array.from(select.querySelectorAll('option')).map(
         (option) => option.textContent,
@@ -782,13 +785,33 @@ describe('hint (PSL-19)', () => {
     engineReady()
     // The scripted engine answers after a pause, the way a real one
     // does: right after the press, before the answer can land, the
-    // button must be disabled and say the hint is on its way.
+    // button must be disabled and say the hint is on its way. The
+    // press flips hintBusy through React state and the scripted
+    // engine's answer starts a 20 ms timer, so on a loaded runner the
+    // immediate read can pass through the whole busy window; the
+    // pause is stretched to a release the test controls here, so the
+    // reads below see the refused press itself and not a timing
+    // window, and the answer still lands through the scripted
+    // engine's own promise.
+    let releaseHint!: () => void
+    const release = new Promise<void>((resolve) => {
+      releaseHint = resolve
+    })
+    engineHintMove.mockImplementation((async () => {
+      await release
+      return 'g1f3'
+    }) as unknown as () => string)
     render(<App />)
     const user = userEvent.setup()
 
     await user.click(screen.getByTestId('hint-button'))
-    expect(screen.getByTestId('hint-button')).toBeDisabled()
+    // waitFor reads the disabled button once the press's state has
+    // rendered, however far the event loop ran ahead of the read.
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('hint-button')).toBeDisabled(),
+    )
     expect(screen.getByTestId('hint-button')).toHaveTextContent('Hint…')
+    releaseHint()
 
     await vi.waitFor(() => {
       expect(screen.getByTestId('hint-button')).toBeEnabled()
@@ -1074,6 +1097,26 @@ describe('saved game', () => {
 
   it('replaces the saved game when New game is pressed', async () => {
     engineReady()
+    // The restored game leaves White to move, so the board asks the
+    // engine for its reply the moment the page opens; the scripted
+    // engine's reply lands on a 20 ms timer, and on a loaded runner it
+    // can still be in flight when the save is read below. The answer
+    // is held until the test releases it, so the save read is of the
+    // new game itself and not of the old game's last reply landing.
+    let releaseBest!: () => void
+    const hold = new Promise<void>((resolve) => {
+      releaseBest = resolve
+    })
+    engineBestMove.mockImplementation((async () => {
+      await hold
+
+      return 'e2e4'
+    }) as unknown as () => string)
+    // The hold is released with the test's own cleanup so no search
+    // outlives the test; by then the save has been read and judged.
+    afterEach(() => {
+      releaseBest()
+    })
     savePlayed()
     const { container } = render(<App />)
     const user = userEvent.setup()
@@ -1083,6 +1126,9 @@ describe('saved game', () => {
     // game so a reload shows the new one, not the old.
     await user.click(screen.getByTestId('new-game-button'))
     await user.click(screen.getByTestId('choose-black'))
+    // The new game has written its save before the choice resolves; it
+    // is read here, with the engine's reply still held, so a reply
+    // landing after the read cannot touch what is judged.
     const raw = localStorage.getItem(SAVED_GAME_KEY)
     expect(raw).not.toBeNull()
     const saved = JSON.parse(raw as string) as Record<string, unknown>

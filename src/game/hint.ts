@@ -1,4 +1,5 @@
 import { Chess, type Move, type Square } from 'chess.js'
+import { PIECE_WORDS } from './pieces'
 
 /**
  * The hint the engine's best move reads as, for the hint text (PSL-19).
@@ -6,16 +7,6 @@ import { Chess, type Move, type Square } from 'chess.js'
  * the move's own squares by the board, so only the words and the arrow
  * live here.
  */
-
-/** The word a piece is called in the hint text; a pawn is called a pawn. */
-const PIECE_WORDS: Record<string, string> = {
-  b: 'bishop',
-  k: 'king',
-  n: 'knight',
-  p: 'pawn',
-  q: 'queen',
-  r: 'rook',
-}
 
 /** The arrow colour the board draws the hint in. */
 export const HINT_ARROW_COLOR = '#2f7fd1'

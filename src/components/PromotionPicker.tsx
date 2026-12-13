@@ -53,10 +53,18 @@ export function PromotionPicker({
   onCancel,
 }: PromotionPickerProps) {
   const ref = useRef<HTMLDivElement>(null)
+  // The first piece button (the queen) receives the focus when the
+  // picker opens, so a keyboard player is already on the choices and
+  // Tab reaches the rest of them.
+  const firstButtonRef = useRef<HTMLButtonElement>(null)
   const [position, setPosition] = useState<{ top: number; left: number }>({
     top: square.top,
     left: square.left,
   })
+
+  useEffect(() => {
+    firstButtonRef.current?.focus()
+  }, [])
 
   // The initial position above is made before the picker has a size;
   // now that it is laid out, place it over or beside the promotion
@@ -119,9 +127,10 @@ export function PromotionPicker({
       // A press inside the picker is the player choosing, not cancelling.
       onPointerDown={(event) => event.stopPropagation()}
     >
-      {PIECES.map((piece) => (
+      {PIECES.map((piece, index) => (
         <button
           key={piece}
+          ref={index === 0 ? firstButtonRef : undefined}
           type="button"
           className="promotion-choice"
           data-testid={`promote-to-${piece}`}
