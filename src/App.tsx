@@ -396,7 +396,13 @@ export default function App() {
         </div>
         <label className="strength-control">
           <span className="strength-label">Engine strength</span>
+          {/* The aria-label keeps the control named when the visible
+              label hides on a narrow phone (the max-width: 400px rule
+              in index.css): without it the strength select has no
+              accessible name there and an axe scan reports a critical
+              select-name violation at the story's phone size. */}
           <select
+            aria-label="Engine strength"
             data-testid="strength-select"
             value={level}
             onChange={(event) => setLevel(Number(event.target.value))}

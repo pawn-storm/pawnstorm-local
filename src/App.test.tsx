@@ -123,6 +123,9 @@ describe('engine strength control', () => {
     render(<App />)
     const select = screen.getByTestId('strength-select')
     expect(screen.getByText('Engine strength')).toBeInTheDocument()
+    // The select keeps its name even when the visible label hides on a
+    // narrow phone: the aria-label names it independently of the CSS.
+    expect(select).toHaveAccessibleName('Engine strength')
     expect(
       Array.from(select.querySelectorAll('option')).map(
         (option) => option.textContent,

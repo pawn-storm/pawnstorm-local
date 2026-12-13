@@ -486,6 +486,63 @@ test('an axe scan finds no serious or critical problems in three states', async 
   expect(await seriousAxeProblems(page), 'result dialog').toEqual([])
 })
 
+test('the axe scan is clean at the story sizes, desktop and phone', async ({
+  page,
+}) => {
+  // The story's own sizes: desktop 1280×800 and the phone 390×844,
+  // whose width is below the 400px breakpoint that hides the strength
+  // control's visible label. The scans run at exactly those viewport
+  // sizes rather than through a device preset — the mobile project's
+  // Pixel 7 emulates 412×839, above the breakpoint, so it would never
+  // see the hidden-label state — and cover the three states the
+  // criterion names, so a select that loses its accessible name when
+  // the label hides fails here.
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size)
+
+    // At the start of a game.
+    await loadWithScriptedEngine(page, ['e7e5'])
+    expect(await seriousAxeProblems(page), `game start ${size.width}`).toEqual(
+      [],
+    )
+
+    // Mid-game with the promotion picker open.
+    await loadWithScriptedEngine(
+      page,
+      [],
+      `?fen=${encodeURIComponent(PROMOTION_FEN)}`,
+    )
+    await page.locator('[data-square="e7"]').click()
+    await page.locator('[data-square="e8"]').click()
+    await expect(
+      page.getByRole('dialog', { name: 'Choose a piece' }),
+    ).toBeAttached()
+    expect(
+      await seriousAxeProblems(page),
+      `promotion picker ${size.width}`,
+    ).toEqual([])
+
+    // With the result dialog open.
+    await loadWithScriptedEngine(
+      page,
+      [],
+      `?fen=${encodeURIComponent(MATE_FEN)}`,
+    )
+    await page.locator('[data-square="a1"]').click()
+    await page.locator('[data-square="a8"]').click()
+    await expect(
+      page.getByRole('dialog', { name: 'Game result' }),
+    ).toBeAttached()
+    expect(
+      await seriousAxeProblems(page),
+      `result dialog ${size.width}`,
+    ).toEqual([])
+  }
+})
+
 test('the cursor walks at the story sizes, desktop and phone', async ({
   page,
 }) => {
