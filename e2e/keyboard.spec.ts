@@ -36,34 +36,51 @@ async function loadWithScriptedEngine(
   page: Page,
   replies: string[],
   search = '',
+  hold = false,
 ) {
-  await page.addInitScript((script: string[]) => {
-    const hook = window as unknown as Record<string, unknown>
-    const scripted = {
-      replies: [...script],
-      queries: 0,
-      lastMove: null as string | null,
-    }
-    hook.pawnstormEngine = {
-      ready: Promise.resolve(),
-      bestMove: async () => {
-        // A short pause before answering so the engine's move lands a
-        // beat after the player's, like a real engine.
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        const reply = scripted.replies.shift() ?? null
-        scripted.lastMove = reply
-        scripted.queries += 1
-        return reply
-      },
-      onStatusChange: (listener: (status: string) => void) => {
-        listener('ready')
-        return () => {}
-      },
-      setStrengthLevel: () => {},
-      dispose: () => {},
-    }
-    hook.pawnstormScripted = scripted
-  }, replies)
+  await page.addInitScript(
+    ([script, hold]: [string[], boolean]) => {
+      const hook = window as unknown as Record<string, unknown>
+      const scripted = {
+        replies: [...script],
+        queries: 0,
+        lastMove: null as string | null,
+        // When the page is loaded with hold set, the first answer waits
+        // until the test releases it, so the position after the player's
+        // move stands still while the test reads the player's
+        // announcement (the pattern in e2e/highlights.spec.ts).
+        hold,
+        release: null as null | (() => void),
+      }
+      hook.pawnstormEngine = {
+        ready: Promise.resolve(),
+        bestMove: async () => {
+          if (scripted.hold) {
+            await new Promise<void>((resolve) => {
+              scripted.release = resolve
+            })
+            scripted.hold = false
+          } else {
+            // A short pause before answering so the engine's move lands a
+            // beat after the player's, like a real engine.
+            await new Promise((resolve) => setTimeout(resolve, 50))
+          }
+          const reply = scripted.replies.shift() ?? null
+          scripted.lastMove = reply
+          scripted.queries += 1
+          return reply
+        },
+        onStatusChange: (listener: (status: string) => void) => {
+          listener('ready')
+          return () => {}
+        },
+        setStrengthLevel: () => {},
+        dispose: () => {},
+      }
+      hook.pawnstormScripted = scripted
+    },
+    [replies, hold],
+  )
   await page.goto(`./${search}`)
   await expect(page.getByTestId('engine-status')).toHaveText(
     'Engine ready · level 3',
@@ -98,6 +115,19 @@ function cursorLabel(page: Page) {
 /** The line the polite live region last announced. */
 function announcement(page: Page) {
   return page.getByTestId('move-announcement').textContent()
+}
+
+/** Releases the scripted engine's held answer so it can land. */
+async function releaseEngine(page: Page) {
+  await page.evaluate(() => {
+    const scripted = (
+      window as unknown as {
+        pawnstormScripted?: { release: (() => void) | null }
+      }
+    ).pawnstormScripted
+    scripted?.release?.()
+    if (scripted !== undefined) scripted.release = null
+  })
 }
 
 /**
@@ -291,7 +321,10 @@ test('the cursor walks the same whichever colour the player holds', async ({
 test('Enter picks a piece up and plays it from a legal square', async ({
   page,
 }) => {
-  await loadWithScriptedEngine(page, ['e7e5'])
+  // The engine holds its answer until the test reads the player's
+  // announcement, so the check is not raced by the engine's reply
+  // landing first.
+  await loadWithScriptedEngine(page, ['e7e5'], '', true)
   await tabThrough(page, 3)
 
   // Walk the cursor from a1 to e2: up one screen row, right four.
@@ -316,6 +349,7 @@ test('Enter picks a piece up and plays it from a legal square', async ({
   expect(await pieceOn(page, 'e2')).toBe('')
   expect(await announcement(page)).toBe('You played pawn to e4')
   // The engine's reply is announced in the engine's words.
+  await releaseEngine(page)
   await expect(page.getByTestId('move-announcement')).toHaveText(
     'Engine played pawn to e5',
   )
