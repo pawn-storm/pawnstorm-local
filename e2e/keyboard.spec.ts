@@ -198,7 +198,7 @@ test('every control is a Tab stop in a sensible order with a visible outline', a
     { timeout: 15_000 },
   )
 
-  const stops = await tabThrough(page, 16)
+  const stops = await tabThrough(page, 19)
   expect(stops.map((stop) => stop.stop)).toEqual([
     'mute-toggle',
     'theme-toggle',
@@ -214,6 +214,9 @@ test('every control is a Tab stop in a sensible order with a visible outline', a
     'new-game-button',
     'take-back-button',
     'hint-button',
+    'download-pgn-button',
+    'copy-pgn-button',
+    'start-position-button',
     'strength-select',
     'Source on GitHub',
   ])
