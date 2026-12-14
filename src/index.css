@@ -7,6 +7,7 @@
   --bg: #f4f5ef;
   --ink: #1c2117;
   --muted: #5a6352;
+  --error: #9c2f2f;
   /* The focus outline's ink: dark on the light theme, so the ring
      reads against the light page and the board's squares. */
   --focus-ring: #1c2117;
@@ -25,6 +26,7 @@
   --bg: #151912;
   --ink: #e8ece2;
   --muted: #a2ab99;
+  --error: #e08585;
   /* The focus outline's ink: light on the dark theme, so the ring
      reads against the dark page and the board's squares. */
   --focus-ring: #e8ece2;
@@ -82,11 +84,14 @@ body {
 }
 
 /* On short viewports (a phone in landscape) the page chrome shrinks so the
-   whole board fits without scrolling: no tagline, tighter spacing. */
+   whole board fits without scrolling: no tagline, tighter spacing. The
+   controls no longer all fit one row at this width either — the strength
+   control wraps below them — so the spacing gives up what it can and the
+   board's height allowance gives up the rest. */
 @media (max-height: 500px) {
   .app {
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
+    gap: 0.25rem;
+    padding: 0.25rem 1rem;
   }
 
   .app-header h1 {
@@ -105,8 +110,8 @@ body {
     padding: 0.25rem 0.5rem;
   }
 
-  /* The engine strength control and the game controls shrink to a
-     single line of small controls. */
+  /* The engine strength control and the game controls shrink to small
+     controls; the strength control wraps below them at this width. */
   .strength-bar {
     font-size: 0.75rem;
   }
@@ -373,19 +378,18 @@ body {
   border-color: var(--ink);
 }
 
-/* The Hint, New game, Take back and Resign controls share the engine
-   strength control's row: the row is a flex line inside .strength-bar,
-   so it adds no height of its own to the page — the board's allowance
-   already accounts for the strength control — and the page never
-   grows taller than the screen. The controls keep one row at every
-   width: they shrink on a narrow phone rather than wrapping below
-   the strength control, which would add a second row's height and
-   make the page scroll. */
+/* The Hint, New game, Take back, Resign, the two PGN buttons and the
+   Start from position button share the engine strength control's row:
+   the row is a flex line inside .strength-bar, so it adds no height of
+   its own to the page. On a wide screen the controls keep one row; on
+   a narrow phone they wrap below one another rather than shrinking past
+   reading, and the page's own spacing tightens at that width so the
+   wrapped rows fit without the page growing taller than the screen. */
 .game-controls {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .game-controls button {
@@ -410,16 +414,16 @@ body {
   opacity: 0.5;
 }
 
-/* The engine strength control and the Hint, New game, Take back and
-   Resign controls share one row between the board and the footer,
-   centred as a whole. Every screen keeps one row — the controls shrink
-   on a narrow phone rather than wrapping below the strength control —
-   and the board's allowance already counts the row's height, so the
-   page never grows taller than the screen. */
+/* The engine strength control and the game controls share the row
+   between the board and the footer, centred as a whole. On a wide
+   screen the two stay side by side; on a narrow phone and on a short
+   landscape screen the row wraps, and the page's own spacing tightens
+   at those widths so the wrapped rows fit without the page growing
+   taller than the screen. */
 .strength-bar {
   width: 100%;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
 }
@@ -433,10 +437,15 @@ body {
 }
 
 @media (max-width: 400px) {
-  /* A narrow phone: the strength control's label hides and the
-     controls shrink so the two share the single row it would have
-     taken: the four buttons beside the strength control still fit
-     one row. */
+  /* A narrow phone: the strength control's label hides, the controls
+     shrink, and the page's own spacing tightens, so the seven controls
+     and the strength control wrap into their rows without the page
+     growing taller than the screen. */
+  .app {
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+
   .strength-label {
     display: none;
   }
@@ -478,14 +487,16 @@ body {
   /* Square, capped at 560px, and limited by the viewport width. On
      viewports where the board's width would not be the limit, also
      limited by the height left below the header and above the footer
-     (page chrome, the New game and Take back controls, the engine
-     strength control, and the "Thinking…" indicator's own reserved
-     row below the board), so the page never grows taller than the
-     screen. */
+     (page chrome, the game controls, the engine strength control, and
+     the "Thinking…" indicator's own reserved row below the board), so
+     the page never grows taller than the screen. */
   width: min(100%, 560px);
 
   @media (max-height: 500px) {
-    width: min(100%, 560px, calc(100dvh - 161px));
+    /* The allowance counts the wrapped controls row the landscape
+       width takes: the strength control sits below the game controls
+       there, so the board gives up its extra row's height. */
+    width: min(100%, 560px, calc(100dvh - 175px));
   }
 
   /* The board and the indicator share one column of the game area;
@@ -776,6 +787,88 @@ body {
 .color-choice[aria-pressed='true'] {
   border-color: var(--ink);
   background: rgba(128, 128, 128, 0.15);
+}
+
+/* The "Start from position" dialog: the same panel the resignation
+   dialog uses, holding the field to paste a FEN into, the error an
+   invalid FEN leaves beside it, and the two buttons. */
+.position-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.position-label {
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.position-input {
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.position-input:focus-visible {
+  border-color: var(--ink);
+  outline: none;
+}
+
+.position-error {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--error);
+}
+
+.position-actions {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.position-start,
+.position-cancel {
+  padding: 0.5rem 1.5rem;
+  font-size: 1rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.position-start:hover,
+.position-start:focus-visible,
+.position-cancel:hover,
+.position-cancel:focus-visible {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+/* The note the Copy PGN button leaves: fixed over the page, so it
+   never adds height to it and never moves the board. */
+.pgn-note {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.5rem 1rem;
+  max-width: min(90vw, 360px);
+  font-size: 0.875rem;
+  text-align: center;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  z-index: 10;
 }
 
 /* The one-line result under the board once the dialog is closed. */

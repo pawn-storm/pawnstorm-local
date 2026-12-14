@@ -1,6 +1,11 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { START_FEN, linkColorFrom, linkPositionFrom } from './position'
+import {
+  START_FEN,
+  linkColorFrom,
+  linkPositionFrom,
+  pastedPositionFrom,
+} from './position'
 
 describe('linkColorFrom', () => {
   it('plays Black when the link asks for it, beside other parameters', () => {
@@ -66,5 +71,38 @@ describe('linkPositionFrom', () => {
       ok: true,
       fen,
     })
+  })
+})
+
+describe('pastedPositionFrom', () => {
+  it('reports nothing but whitespace as nothing to do', () => {
+    expect(pastedPositionFrom('')).toEqual({ ok: false, reason: 'missing' })
+    expect(pastedPositionFrom('   \n\t ')).toEqual({
+      ok: false,
+      reason: 'missing',
+    })
+  })
+
+  it('takes a valid FEN, ignoring whitespace around it', () => {
+    const fen = 'k7/4P3/8/8/8/8/8/4K3 w - - 0 1'
+    expect(pastedPositionFrom(fen)).toEqual({ ok: true, fen })
+    expect(pastedPositionFrom(`  ${fen} \n`)).toEqual({ ok: true, fen })
+  })
+
+  it('reports a FEN chess.js refuses as invalid', () => {
+    expect(pastedPositionFrom('nonsense')).toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
+    expect(
+      pastedPositionFrom(
+        'rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w - - 0 1',
+      ),
+    ).toEqual({ ok: false, reason: 'invalid' })
+  })
+
+  it('keeps a position with black to move as it is', () => {
+    const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+    expect(pastedPositionFrom(fen)).toEqual({ ok: true, fen })
   })
 })
