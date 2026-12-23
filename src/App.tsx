@@ -399,7 +399,7 @@ export default function App() {
         </div>
         <button
           type="button"
-          className="header-button"
+          className="header-button theme-toggle"
           data-testid="theme-toggle"
           aria-label={toggleLabel(theme)}
           onClick={toggleTheme}

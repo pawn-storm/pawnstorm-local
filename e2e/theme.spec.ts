@@ -130,6 +130,75 @@ test.describe('theme toggle', () => {
     }
   })
 
+  test('on a wide window the toggle is only as wide as its text', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('./?engine=test')
+    const toggle = page.getByTestId('theme-toggle')
+
+    // A button's width beyond its text: padding plus border.
+    const measure = (testId: string) =>
+      page.getByTestId(testId).evaluate((button) => {
+        const text = document.createRange()
+        text.selectNodeContents(button)
+        const box = button.getBoundingClientRect()
+        return {
+          padding: getComputedStyle(button).padding,
+          aroundText: box.width - text.getBoundingClientRect().width,
+          left: box.left,
+          right: document.documentElement.clientWidth - box.right,
+        }
+      })
+
+    for (const theme of ['light', 'dark']) {
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      for (const width of [601, 700, 1280, 1600]) {
+        const where = `${theme} at ${width}px`
+        await page.setViewportSize({ width, height: 900 })
+        const themeButton = await measure('theme-toggle')
+        const muteButton = await measure('mute-toggle')
+
+        expect(themeButton.padding, where).toBe(muteButton.padding)
+        expect(themeButton.aroundText, where).toBeCloseTo(
+          muteButton.aroundText,
+          0,
+        )
+        expect(themeButton.right, where).toBeCloseTo(muteButton.left, 0)
+
+        const title = (await page
+          .getByRole('heading', { name: 'Pawnstorm' })
+          .boundingBox())!
+        const pageWidth = await page.evaluate(
+          () => document.documentElement.clientWidth,
+        )
+        expect(title.x + title.width / 2, where).toBeCloseTo(pageWidth / 2, 0)
+      }
+      await toggle.click()
+    }
+  })
+
+  test('at phone widths the toggle fills the row beside the mute button', async ({
+    page,
+  }) => {
+    await page.goto('./?engine=test')
+    for (const width of [390, 600]) {
+      await page.setViewportSize({ width, height: 844 })
+      const themeBox = (await page.getByTestId('theme-toggle').boundingBox())!
+      const muteBox = (await page.getByTestId('mute-toggle').boundingBox())!
+
+      expect(themeBox.y, `row at ${width}px`).toBeCloseTo(muteBox.y, 0)
+      expect(themeBox.x, `start at ${width}px`).toBeCloseTo(
+        muteBox.x + muteBox.width,
+        0,
+      )
+      expect(
+        width - (themeBox.x + themeBox.width),
+        `end at ${width}px`,
+      ).toBeCloseTo(muteBox.x, 0)
+    }
+  })
+
   test('the toggle never overlaps the title at phone widths', async ({
     page,
   }) => {
