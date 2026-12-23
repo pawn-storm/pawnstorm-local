@@ -183,15 +183,34 @@ export class Game {
   get result(): GameResult | null {
     if (this.resigned !== null) return this.resigned
     if (this.reviewing) return null
-    if (this.savedResult !== undefined) return this.savedResult
-    if (this.moveCount === 0)
-      return this.openedOver ? this.readResult(this.live) : null
-    return this.readResult(this.live)
+    return this.liveResult()
   }
 
   /** Whether the game has ended, in checkmate, a draw or a resignation. */
   get over(): boolean {
     return this.result !== null
+  }
+
+  /**
+   * Whether the game has ended, even while an earlier position is shown:
+   * the verdict of the game itself, unlike `over`, which reads nothing
+   * while the player reviews.
+   */
+  get ended(): boolean {
+    return this.resigned !== null || this.liveResult() !== null
+  }
+
+  /** Whose turn it is in the live game, whatever position is shown. */
+  get liveTurn(): 'white' | 'black' {
+    return this.live.turn() === 'w' ? 'white' : 'black'
+  }
+
+  /** The verdict of the live game, from the save or the live position. */
+  private liveResult(): GameResult | null {
+    if (this.savedResult !== undefined) return this.savedResult
+    if (this.moveCount === 0)
+      return this.openedOver ? this.readResult(this.live) : null
+    return this.readResult(this.live)
   }
 
   /**
