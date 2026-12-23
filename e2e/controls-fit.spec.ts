@@ -278,3 +278,35 @@ test('in landscape the controls sit beside the board, and the board is at least 
   expect(resign.y).toBeLessThan(board.y + board.height)
   expect((await overflow(page)).y).toBeLessThanOrEqual(0)
 })
+
+for (const [size, viewport] of [
+  ['phone', SIZES.portrait],
+  ['desktop', SIZES.desktop],
+] as const) {
+  test(`after Copy PGN, Start from position still opens at ${size} (${viewport.width}x${viewport.height})`, async ({
+    page,
+  }) => {
+    await openWithGame(page, viewport)
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write'], {
+        origin: new URL(page.url()).origin,
+      })
+    await page.getByTestId('more-button').click()
+    await page.getByTestId('copy-pgn-button').click()
+    await expect(page.getByTestId('pgn-note')).toHaveText(
+      'PGN copied to the clipboard.',
+    )
+
+    // The note sits over the page but takes no press: the button under
+    // it is reachable straight after the copy.
+    await page.getByTestId('start-position-button').click()
+    await expect(page.getByTestId('position-dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // The note clears by itself.
+    await expect(page.getByTestId('pgn-note')).toHaveCount(0, {
+      timeout: 10_000,
+    })
+  })
+}

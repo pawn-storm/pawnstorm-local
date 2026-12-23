@@ -117,6 +117,31 @@ describe('App', () => {
   })
 })
 
+describe('PGN note', () => {
+  it('clears itself a few seconds after the copy, and never blocks the page', async () => {
+    engineReady()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    vi.useFakeTimers()
+    try {
+      render(<App />)
+      fireEvent.click(screen.getByTestId('more-button'))
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('copy-pgn-button'))
+      })
+      expect(screen.getByTestId('pgn-note')).toHaveTextContent(
+        'PGN copied to the clipboard.',
+      )
+      act(() => {
+        vi.advanceTimersByTime(4000)
+      })
+      expect(screen.queryByTestId('pgn-note')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('engine strength control', () => {
   it('offers levels 1 to 8, named from "1, beginner" to "8, strongest"', () => {
     engineReady()

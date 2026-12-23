@@ -21,6 +21,9 @@ import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
 
+/** How long the PGN note (copied or not) stays on screen, in milliseconds. */
+const PGN_NOTE_MS = 4000
+
 /**
  * The link's position, read once when the page loads: the position to start
  * from, or a message saying a position the link asked for could not be
@@ -238,6 +241,14 @@ export default function App() {
   useEffect(() => {
     setPgnNote(null)
   }, [gameId])
+
+  // The copied note is a short-lived message: it clears by itself after a
+  // few seconds, so it never stays over the More panel's controls.
+  useEffect(() => {
+    if (pgnNote === null) return
+    const timer = window.setTimeout(() => setPgnNote(null), PGN_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [pgnNote])
 
   /**
    * Saves the game so far as a .pgn file: the text the PGN export writes,

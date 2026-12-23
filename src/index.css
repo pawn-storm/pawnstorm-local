@@ -887,6 +887,9 @@ body {
 /* The note the Copy PGN button leaves: fixed over the page, so it
    never adds height to it and never moves the board. */
 .pgn-note {
+  /* Status text only: it never takes a press meant for the page beneath
+     it, and it clears itself after a few seconds (see App). */
+  pointer-events: none;
   position: fixed;
   bottom: 1rem;
   left: 50%;
