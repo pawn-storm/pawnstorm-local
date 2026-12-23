@@ -2,6 +2,16 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /**
+ * Opens the More panel (PSL-28) unless it is already open: the Flip
+ * board, engine strength, PGN and Start from position controls live in it.
+ */
+async function openMore(page: Page): Promise<void> {
+  if ((await page.getByTestId('more-panel').count()) === 0) {
+    await page.getByTestId('more-button').click()
+  }
+}
+
+/**
  * PSL-17: the player chooses how strongly the engine plays. The checks
  * below are the story's acceptance criteria a player can see: the labelled
  * control offers levels 1 to 8 named from "1, beginner" to "8, strongest"
@@ -33,6 +43,7 @@ test('offers levels 1 to 8, named from "1, beginner" to "8, strongest"', async (
   page,
 }) => {
   await page.goto('./?engine=test')
+  await openMore(page)
   const select = page.getByTestId('strength-select')
   await expect(select).toBeVisible()
   // The control is labelled: an accessible name exists on it.
@@ -47,6 +58,7 @@ test('offers levels 1 to 8, named from "1, beginner" to "8, strongest"', async (
 
 test('defaults to level 3', async ({ page }) => {
   await page.goto('./?engine=test')
+  await openMore(page)
   await expect(page.getByTestId('strength-select')).toHaveValue('3')
 })
 
@@ -63,6 +75,7 @@ test('a new level applies from the engine next move and shows in the footer', as
   page,
 }) => {
   await page.goto('./?engine=test')
+  await openMore(page)
   await page.getByLabel('Engine strength').selectOption('8')
   await expect(page.getByTestId('engine-status')).toHaveText(
     'Engine ready · level 8',

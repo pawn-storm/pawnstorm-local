@@ -3,6 +3,16 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /**
+ * Opens the More panel (PSL-28) unless it is already open: the Flip
+ * board, engine strength, PGN and Start from position controls live in it.
+ */
+async function openMore(page: Page): Promise<void> {
+  if ((await page.getByTestId('more-panel').count()) === 0) {
+    await page.getByTestId('more-button').click()
+  }
+}
+
+/**
  * PSL-22: playing with the keyboard and a screen reader. The checks below
  * are the story's acceptance criteria: every control is a Tab stop in a
  * sensible order with a visible focus outline in both themes; the arrow
@@ -198,7 +208,9 @@ test('every control is a Tab stop in a sensible order with a visible outline', a
     { timeout: 15_000 },
   )
 
-  const stops = await tabThrough(page, 19)
+  // The More button stands where the panel's controls used to: the
+  // panel is closed, so its controls are not in the tab order.
+  const stops = await tabThrough(page, 15)
   expect(stops.map((stop) => stop.stop)).toEqual([
     'mute-toggle',
     'theme-toggle',
@@ -209,15 +221,11 @@ test('every control is a Tab stop in a sensible order with a visible outline', a
     'previous-move',
     'next-move',
     'latest-move',
-    'flip-board-button',
     'resign-button',
     'new-game-button',
     'take-back-button',
     'hint-button',
-    'download-pgn-button',
-    'copy-pgn-button',
-    'start-position-button',
-    'strength-select',
+    'more-button',
     'Source on GitHub',
   ])
   // Every stop shows a visible focus outline: the ring is drawn in the
@@ -293,6 +301,7 @@ test('Up always moves the cursor up the screen, flipped or not', async ({
 
   // Flipping the board leaves the cursor where it is on the screen;
   // only the square under it changes — e5 becomes d4.
+  await openMore(page)
   await page.getByTestId('flip-board-button').click()
   await page.getByTestId('cursor-square').focus()
   expect(await cursorLabel(page)).toBe('d4')
@@ -560,6 +569,7 @@ test('the cursor walks at the story sizes, desktop and phone', async ({
     await loadWithScriptedEngine(page, ['e7e5'])
     await tabThrough(page, 3)
     expect(await cursorLabel(page)).toBe('a1, white rook')
+    await openMore(page)
     await page.getByTestId('flip-board-button').click()
     await page.getByTestId('cursor-square').focus()
     expect(await cursorLabel(page)).toBe('h8, black rook')

@@ -110,15 +110,11 @@ body {
     padding: 0.25rem 0.5rem;
   }
 
-  /* The engine strength control and the game controls shrink to small
-     controls; the strength control wraps below them at this width. */
-  .strength-bar {
-    font-size: 0.75rem;
-  }
-
+  /* The game controls shrink to small buttons beside the board; they keep
+     a 24px-high tap target. */
   .game-controls button {
     font-size: 0.75rem;
-    padding: 0.125rem 0.375rem;
+    padding: 0.25rem 0.5rem;
   }
 
   .strength-control {
@@ -220,9 +216,31 @@ body {
    hiding it never moves the board and never grows the page. */
 .board-wrap {
   position: relative;
+  /* Square, capped at 560px, and limited by the viewport width. On
+     viewports where the width would not be the limit, also limited by
+     the height left below the header and above the footer (page chrome
+     and the "Thinking…" indicator's own reserved row below the board),
+     so the page never grows taller than the screen. The column is the
+     board's size: the indicator below it is absolute and adds nothing. */
+  flex: none;
+  width: min(100%, 560px);
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+@media (max-height: 500px) {
+  /* Landscape: the controls sit beside the board, so the board gives up
+     only the header, the footer and its own indicator row. */
+  .board-wrap {
+    width: min(100%, 560px, calc(100dvh - 110px));
+  }
+}
+
+@media (min-width: 901px), (max-width: 900px) and (min-height: 501px) {
+  .board-wrap {
+    width: min(100%, 560px, calc(100dvh - 161px));
+  }
 }
 
 /* The "Thinking…" indicator beside the board. Its space is reserved
@@ -235,7 +253,7 @@ body {
   position: absolute;
   top: 100%;
   left: 0;
-  right: 0;
+  width: 100%;
   margin-top: 0.25rem;
   min-height: 1.5em;
   display: flex;
@@ -270,11 +288,29 @@ body {
   text-align: center;
 }
 
-@media (min-width: 901px), (max-height: 500px) {
+@media (min-width: 901px), (min-width: 601px) and (max-height: 500px) {
   .game-area {
     flex-direction: row;
     align-items: flex-start;
     justify-content: center;
+  }
+}
+
+/* The move list and the game controls (PSL-28). On a phone in portrait
+   they sit under the board as rows of the game area. Beside the board
+   (a wide screen, or a phone in landscape) they form a column of their
+   own, so the board keeps its height. */
+.side {
+  display: contents;
+}
+
+@media (min-width: 901px), (min-width: 601px) and (max-height: 500px) {
+  .side {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 260px;
   }
 }
 
@@ -285,27 +321,24 @@ body {
    screen. */
 .move-list {
   width: min(100%, 560px);
-  max-height: 160px;
+  max-height: 120px;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
 
+/* Beside the board the list takes the side column's width and what
+   height the controls below it leave: the page never grows taller than
+   the screen because of the list. */
 @media (min-width: 901px) {
   .move-list {
-    width: 220px;
-    max-height: min(560px, calc(100dvh - 161px));
+    max-height: min(560px, calc(100dvh - 360px));
   }
 }
 
-@media (max-height: 500px) {
-  /* The phone in landscape: the list sits beside the board, both
-     limited so the whole game fits without scrolling. The indicator's
-     row is subtracted from the same budget the board uses, so the
-     page never grows taller than the screen because of the indicator. */
+@media (min-width: 601px) and (max-height: 500px) {
   .move-list {
-    width: min(100%, 220px);
-    max-height: calc(100dvh - 161px);
+    max-height: calc(100dvh - 240px);
   }
 }
 
@@ -366,7 +399,9 @@ body {
 .move-controls button {
   font: inherit;
   font-size: 0.75rem;
+  min-height: 1.5rem;
   padding: 0.25rem 0.5rem;
+  white-space: nowrap;
   border: 1px solid var(--muted);
   border-radius: 0.375rem;
   background: var(--bg);
@@ -378,25 +413,26 @@ body {
   border-color: var(--ink);
 }
 
-/* The Hint, New game, Take back, Resign, the two PGN buttons and the
-   Start from position button share the engine strength control's row:
-   the row is a flex line inside .strength-bar, so it adds no height of
-   its own to the page. On a wide screen the controls keep one row; on
-   a narrow phone they wrap below one another rather than shrinking past
-   reading, and the page's own spacing tightens at that width so the
-   wrapped rows fit without the page growing taller than the screen. */
+/* The Resign, New game, Take back and Hint buttons, then More. On a
+   phone they share one row under the move list and wrap below one
+   another when the row is full; a label never wraps inside its button.
+   Beside the board they sit in the side column and wrap there. */
 .game-controls {
+  width: 100%;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
 
 .game-controls button {
-  /* A comfortable tap target that fits the strength control's line. */
+  /* A comfortable tap target: at least 24px high. */
   font: inherit;
   font-size: 0.875rem;
-  padding: 0.375rem 1rem;
+  min-height: 1.5rem;
+  padding: 0.375rem 0.75rem;
+  white-space: nowrap;
   border: 1px solid var(--muted);
   border-radius: 0.375rem;
   background: var(--bg);
@@ -414,20 +450,51 @@ body {
   opacity: 0.5;
 }
 
-/* The engine strength control and the game controls share the row
-   between the board and the footer, centred as a whole. On a wide
-   screen the two stay side by side; on a narrow phone and on a short
-   landscape screen the row wraps, and the page's own spacing tightens
-   at those widths so the wrapped rows fit without the page growing
-   taller than the screen. */
-.strength-bar {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
+/* The More panel (PSL-28): a disclosure with its own button, laid over
+   the page. It is fixed to the viewport so opening it moves nothing and
+   its height is bounded by the screen: it never leaves the viewport. */
+.more {
+  position: relative;
 }
 
+.more-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 0.5rem;
+  transform: translateX(-50%);
+  width: min(20rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+
+.more-panel button {
+  font: inherit;
+  font-size: 0.875rem;
+  min-height: 1.5rem;
+  padding: 0.375rem 0.75rem;
+  white-space: nowrap;
+  border: 1px solid var(--muted);
+  border-radius: 0.375rem;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.more-panel button:hover {
+  border-color: var(--ink);
+}
+
+/* The engine strength control sits in the More panel. */
 .strength-control {
   display: flex;
   align-items: center;
@@ -437,26 +504,12 @@ body {
 }
 
 @media (max-width: 400px) {
-  /* A narrow phone: the strength control's label hides, the controls
-     shrink, and the page's own spacing tightens, so the seven controls
-     and the strength control wrap into their rows without the page
-     growing taller than the screen. */
+  /* A narrow phone: the page's own spacing tightens and the game
+     controls shrink, so the buttons wrap into their rows without the
+     page growing taller than the screen. */
   .app {
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-  }
-
-  .strength-label {
-    display: none;
-  }
-
-  .strength-control {
-    font-size: 0.75rem;
-    gap: 0.25rem;
-  }
-
-  .strength-control select {
-    padding: 0.125rem 0.25rem;
   }
 
   .game-controls {
@@ -465,7 +518,7 @@ body {
 
   .game-controls button {
     font-size: 0.75rem;
-    padding: 0.125rem 0.375rem;
+    padding: 0.25rem 0.5rem;
   }
 }
 
@@ -484,29 +537,8 @@ body {
 }
 
 .board {
-  /* Square, capped at 560px, and limited by the viewport width. On
-     viewports where the board's width would not be the limit, also
-     limited by the height left below the header and above the footer
-     (page chrome, the game controls, the engine strength control, and
-     the "Thinking…" indicator's own reserved row below the board), so
-     the page never grows taller than the screen. */
-  width: min(100%, 560px);
-
-  @media (max-height: 500px) {
-    /* The allowance counts the wrapped controls row the landscape
-       width takes: the strength control sits below the game controls
-       there, so the board gives up its extra row's height. */
-    width: min(100%, 560px, calc(100dvh - 175px));
-  }
-
-  /* The board and the indicator share one column of the game area;
-     the column's height is the board's height alone, because the
-     indicator is taken out of the flow. The board's own allowance
-     gives the row its 1.5rem, so the page never grows taller than
-     the screen because of the indicator. */
-  @media (min-width: 901px), (max-width: 900px) and (min-height: 501px) {
-    width: min(100%, 560px, calc(100dvh - 161px));
-  }
+  /* The board fills its column; the column sets the size. */
+  width: 100%;
 }
 
 /* The board canvas (PSL-22): the library's board with the keyboard
@@ -567,6 +599,7 @@ body {
   font: inherit;
   font-size: 0.875rem;
   padding: 0.375rem 0.75rem;
+  white-space: nowrap;
   border: 1px solid var(--muted);
   border-radius: 0.375rem;
   background: var(--bg);

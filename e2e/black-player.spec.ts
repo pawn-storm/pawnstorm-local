@@ -2,6 +2,16 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /**
+ * Opens the More panel (PSL-28) unless it is already open: the Flip
+ * board, engine strength, PGN and Start from position controls live in it.
+ */
+async function openMore(page: Page): Promise<void> {
+  if ((await page.getByTestId('more-panel').count()) === 0) {
+    await page.getByTestId('more-button').click()
+  }
+}
+
+/**
  * PSL-16: play as Black and flip the board. The checks below are the
  * story's acceptance criteria the player can see in a browser: the New
  * game control asks for a colour, choosing Black starts a new game with
@@ -117,6 +127,7 @@ test('Flip board turns the board, labels included, without moving a piece', asyn
   page,
 }) => {
   await load(page)
+  await openMore(page)
   const flip = page.getByTestId('flip-board-button')
 
   await flip.click()
@@ -126,10 +137,12 @@ test('Flip board turns the board, labels included, without moving a piece', asyn
   await expect.poll(() => pieceOn(page, 'e2')).toBe('wP')
   await expect.poll(() => pieceOn(page, 'e7')).toBe('bP')
 
-  // The player still holds White on the flipped board.
+  // The player still holds White on the flipped board. The move is a
+  // press on the board, outside the More panel, so the panel closes.
   await move(page, 'e2', 'e4')
   await expect.poll(() => pieceOn(page, 'e4')).toBe('wP')
 
+  await openMore(page)
   await flip.click()
   await expect.poll(() => bottomLeftSquare(page)).toBe('a1')
 })
@@ -142,6 +155,7 @@ test('Flip board works while reviewing an earlier move', async ({ page }) => {
   // Reviewing the position after White's first move, the board turns
   // and the review stays where it was.
   await page.getByTestId('move-1').click()
+  await openMore(page)
   await page.getByTestId('flip-board-button').click()
   await expect.poll(() => bottomLeftSquare(page)).toBe('h8')
   await expect(page.getByTestId('move-1')).toHaveAttribute(
@@ -151,6 +165,9 @@ test('Flip board works while reviewing an earlier move', async ({ page }) => {
   await expect.poll(() => pieceOn(page, 'e4')).toBe('wP')
 
   // Back at the live position the player still moves White's pieces.
+  // The open More panel covers the move controls on a phone, so Escape
+  // closes it first.
+  await page.keyboard.press('Escape')
   await page.getByTestId('latest-move').click()
   await move(page, 'd2', 'd4')
   await expect.poll(() => pieceOn(page, 'd4')).toBe('wP')
