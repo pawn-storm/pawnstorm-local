@@ -10,8 +10,9 @@ triggers:
 ## Setup
 
 1. `npm ci`
-2. `npm run build && npm run preview -- --port 4173 --strictPort`
-3. Open http://localhost:4173/pawnstorm-local/
+2. `npm run build && npm run preview -- --port 4180 --strictPort`. If the port is taken, pick another;
+   4173 belongs to the end-to-end tests.
+3. Open http://localhost:4180/pawnstorm-local/
 
 Test the production build, not the dev server.
 
