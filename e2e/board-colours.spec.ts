@@ -209,3 +209,50 @@ for (const viewport of [
     expect(scroll.y).toBeLessThanOrEqual(0)
   })
 }
+
+// QA on #41: the panel grew over the More button and its row. These are
+// sizes where the panel left every one of them free before.
+for (const [width, height] of [
+  [390, 844],
+  [412, 915],
+  [414, 896],
+  [768, 1024],
+  [932, 430],
+  [1024, 768],
+  [1280, 800],
+]) {
+  test(`at ${width}x${height} the open panel hides none of the game buttons, and More closes it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('./?engine=test')
+    // Two moves each on a phone: the move list grows and pushes the
+    // buttons down towards the panel.
+    if (width === 390) {
+      for (const [from, to, ply] of [
+        ['e2', 'e4', 2],
+        ['d2', 'd4', 4],
+      ]) {
+        await page.locator(`[data-square="${from}"]`).click()
+        await page.locator(`[data-square="${to}"]`).click()
+        await expect(page.getByTestId(`move-${ply}`)).toBeVisible({
+          timeout: 20_000,
+        })
+      }
+    }
+    await openPanel(page)
+
+    for (const id of ['resign', 'new-game', 'take-back', 'hint', 'more']) {
+      const onTop = await page.getByTestId(`${id}-button`).evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        return [box.top + 1, box.bottom - 1].every((y) =>
+          el.contains(document.elementFromPoint(box.x + box.width / 2, y)),
+        )
+      })
+      expect(onTop, `${id} is under the panel`).toBe(true)
+    }
+
+    await page.getByTestId('more-button').click()
+    await expect(page.getByTestId('more-panel')).toHaveCount(0)
+  })
+}

@@ -34,7 +34,7 @@ export function BoardColourPicker({ value, onChange }: BoardColourPickerProps) {
             <span style={{ backgroundColor: board.light }} />
             <span style={{ backgroundColor: board.dark }} />
           </span>
-          {board.name}
+          <span className="board-colour-name">{board.name}</span>
         </label>
       ))}
     </fieldset>
