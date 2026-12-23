@@ -132,11 +132,15 @@ body {
    title's row beside it; on a phone's width they take one row above
    the title, because two buttons and a title do not fit side by
    side. At every width the buttons stay inside the viewport and
-   never overlap the title. */
+   never overlap the title. On a wide screen the title's column leaves
+   11rem on each side, room for the longer theme button, so the sides
+   stay equal and the title stays in the middle. The side columns keep
+   their automatic minimum: text that grows past 11rem (a browser's
+   minimum font size) pushes the title over instead of covering it. */
 .app-header {
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr fit-content(calc(100% - 22rem)) 1fr;
   align-items: start;
 }
 
@@ -621,7 +625,8 @@ body {
   .theme-toggle {
     grid-column: 2;
     grid-row: 1;
-    justify-self: end;
+    /* On a phone's width the button fills the rest of the row. */
+    justify-self: stretch;
   }
 }
 
