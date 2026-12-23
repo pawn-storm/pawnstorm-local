@@ -498,9 +498,74 @@ body {
   border-color: var(--ink);
 }
 
+/* Beside the board (issue #40) the panel stands to the right of the side
+   column, so the board is seen changing colour while it is open and the
+   More button stays free. The left edge is that column's right edge (the
+   board and the 260px column are centred together), held on screen on a
+   narrower window. */
+@media (min-width: 901px) {
+  .more-panel {
+    left: min(
+      calc(50% + (min(560px, 100dvh - 161px) + 276px) / 2 + 0.5rem),
+      calc(100% - 13.5rem)
+    );
+    transform: none;
+    width: 13rem;
+  }
+}
+
+/* The board colour choices: two to a row where the panel has the width,
+   one to a row where it does not. */
+.board-colours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.25rem;
+  margin: 0;
+  /* A fieldset is as wide as its content unless told otherwise. */
+  min-width: 0;
+  padding: 0.25rem 0.5rem 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.board-colours legend {
+  padding: 0 0.25rem;
+  color: var(--muted);
+}
+
+.board-colour {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  cursor: pointer;
+}
+
+.board-colour input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* The chosen board's name is bold too, beside its filled radio dot. */
+.board-colour:has(:checked) {
+  font-weight: 700;
+}
+
+.board-colour-sample {
+  display: flex;
+  border: 1px solid var(--muted);
+}
+
+.board-colour-sample span {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
 /* The engine strength control sits in the More panel. */
 .strength-control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   font-size: 0.875rem;

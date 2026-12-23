@@ -32,6 +32,11 @@ import type { HintArrow } from '../game/hint'
 import { squareHighlights } from '../game/highlights'
 import type { SquareHighlights } from '../game/highlights'
 import { resultText } from '../game/result'
+import {
+  NOTATION_COLOURS,
+  boardColoursFor,
+  type BoardColoursId,
+} from '../theme/board-colours'
 import { PromotionPicker } from './PromotionPicker'
 import type { PromotionLetter } from './PromotionPicker'
 import { ResultDialog } from './ResultDialog'
@@ -86,6 +91,8 @@ export type BoardProps = {
    * whenever the game changes.
    */
   hint?: { arrow: HintArrow; text: string } | null
+  /** The colours of the squares. Defaults to Classic. */
+  colours?: BoardColoursId
 }
 
 export function Board({
@@ -97,6 +104,7 @@ export function Board({
   onNewGame,
   resultFocusRef,
   hint = null,
+  colours = 'classic',
 }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
   /**
@@ -563,6 +571,7 @@ export function Board({
   // The hint is drawn by the library's own arrows prop: one arrow from
   // the piece to the square of the engine's best move.
   const arrows = useMemo(() => (hint === null ? [] : [hint.arrow]), [hint])
+  const squareColours = boardColoursFor(colours)
 
   const options = useMemo<ChessboardOptions>(
     () => ({
@@ -580,15 +589,10 @@ export function Board({
       arrows,
       squareStyles,
       squareRenderer,
-      // The square colours are the library's own; the notation colours are
-      // picked so the coordinate labels reach a 4.5:1 contrast ratio
-      // against the square they sit on (#2f3a28 on #f0d9b5 is ~8.7:1,
-      // #14180f on #b58863 is ~5.7:1). The dark square's label is the dark
-      // colour rather than the light one, which cannot reach the ratio.
-      lightSquareStyle: { backgroundColor: '#f0d9b5' },
-      darkSquareStyle: { backgroundColor: '#b58863' },
-      lightSquareNotationStyle: { color: '#2f3a28' },
-      darkSquareNotationStyle: { color: '#14180f' },
+      lightSquareStyle: { backgroundColor: squareColours.light },
+      darkSquareStyle: { backgroundColor: squareColours.dark },
+      lightSquareNotationStyle: { color: NOTATION_COLOURS.light },
+      darkSquareNotationStyle: { color: NOTATION_COLOURS.dark },
     }),
     [
       fen,
@@ -600,6 +604,7 @@ export function Board({
       arrows,
       squareStyles,
       squareRenderer,
+      squareColours,
     ],
   )
 
