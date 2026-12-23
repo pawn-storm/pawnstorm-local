@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
 } from 'react'
 import { Chessboard } from 'react-chessboard'
 import type {
@@ -74,6 +75,11 @@ export type BoardProps = {
    */
   onNewGame?: (color: 'white' | 'black') => void
   /**
+   * The control keyboard focus returns to when the result dialog closes
+   * (the page's New game button).
+   */
+  resultFocusRef?: RefObject<HTMLElement | null>
+  /**
    * The hint to show: the arrow from the piece to the square of the
    * engine's best move, and the words it is also given as, for a screen
    * reader. `null` (the default) shows no hint; the page clears it
@@ -89,6 +95,7 @@ export function Board({
   engine,
   gameId = 0,
   onNewGame,
+  resultFocusRef,
   hint = null,
 }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null)
@@ -723,6 +730,7 @@ export function Board({
       {resultLine !== null && resultOpen && (
         <ResultDialog
           text={resultLine}
+          returnFocusRef={resultFocusRef}
           onClose={() => setDismissedFor({ game, gameId })}
           onNewGame={() => {
             // The dialog's New game discards the finished game (the
