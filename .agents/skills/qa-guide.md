@@ -36,5 +36,6 @@ Test the production build, not the dev server.
 
 ## Verdict
 
-PASS only when every acceptance criterion passes at both sizes. Otherwise FAIL, or PARTIAL when
-something could not be tested, naming each criterion that failed or was not tested and why.
+End the report with `QA PASSED` only when every acceptance criterion passes at both sizes and nothing
+that worked before is broken. Otherwise end it with `QA FAILED`, naming each criterion that failed or
+could not be tested and why.
