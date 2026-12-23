@@ -69,4 +69,23 @@ describe('MoreMenu', () => {
     expect(screen.getByText('Inside')).toBeInTheDocument()
     expect(button).toHaveAttribute('aria-expanded', 'true')
   })
+
+  it('follows the open state the page gives, and reports Escape to it', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const buttonRef = { current: null as HTMLButtonElement | null }
+    render(
+      <MoreMenu open onOpenChange={onOpenChange} buttonRef={buttonRef}>
+        <button type="button">Inside</button>
+      </MoreMenu>,
+    )
+    const button = screen.getByTestId('more-button')
+    expect(buttonRef.current).toBe(button)
+    expect(screen.getByText('Inside')).toBeInTheDocument()
+    await user.click(screen.getByText('Inside'))
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    // The page owns the state here, so the panel stays until it changes it.
+    expect(screen.getByText('Inside')).toBeInTheDocument()
+  })
 })

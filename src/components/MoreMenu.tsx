@@ -1,9 +1,19 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 export type MoreMenuProps = {
   /** The less frequent controls, shown in the panel while it is open. */
   children: ReactNode
+  /**
+   * Whether the panel is open, for a page that needs to open or close it
+   * itself (such as to make way for a dialog). Left out, the menu keeps
+   * its own state.
+   */
+  open?: boolean
+  /** Called with the new state whenever the menu opens or closes. */
+  onOpenChange?: (open: boolean) => void
+  /** Ref to the More button, for a page that returns focus to it. */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }
 
 /**
@@ -13,11 +23,25 @@ export type MoreMenuProps = {
  * the tab order while it is closed. Escape or a press outside the
  * button and the panel closes it and returns focus to the button.
  */
-export function MoreMenu({ children }: MoreMenuProps) {
-  const [open, setOpen] = useState(false)
+export function MoreMenu({
+  children,
+  open: openProp,
+  onOpenChange,
+  buttonRef: buttonRefProp,
+}: MoreMenuProps) {
+  const [ownOpen, setOwnOpen] = useState(false)
+  const open = openProp ?? ownOpen
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setOwnOpen(next)
+      onOpenChange?.(next)
+    },
+    [openProp, onOpenChange],
+  )
   const panelId = useId()
   const wrapRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
+  const ownButtonRef = useRef<HTMLButtonElement>(null)
+  const buttonRef = buttonRefProp ?? ownButtonRef
 
   useEffect(() => {
     if (!open) return
@@ -47,7 +71,7 @@ export function MoreMenu({ children }: MoreMenuProps) {
       document.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('pointerdown', onPointerDown)
     }
-  }, [open])
+  }, [open, setOpen, buttonRef])
 
   return (
     <div className="more" ref={wrapRef}>
@@ -57,7 +81,7 @@ export function MoreMenu({ children }: MoreMenuProps) {
         data-testid="more-button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => setOpen(!open)}
       >
         More
       </button>

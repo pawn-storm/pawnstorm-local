@@ -1,10 +1,14 @@
 import { useEffect, useRef } from 'react'
+import type { RefObject } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 
 export type ResignDialogProps = {
   /** Called when the player confirms the resignation. */
   onResign: () => void
   /** Called when the player cancels (the button or Escape). */
   onCancel: () => void
+  /** The control focus returns to when the dialog closes. */
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
 /**
@@ -14,8 +18,13 @@ export type ResignDialogProps = {
  * opens; confirming resigns the game and cancelling — with the Cancel
  * button or Escape — changes nothing.
  */
-export function ResignDialog({ onResign, onCancel }: ResignDialogProps) {
+export function ResignDialog({
+  onResign,
+  onCancel,
+  returnFocusRef,
+}: ResignDialogProps) {
   const ref = useRef<HTMLDivElement>(null)
+  useDialogFocus(ref, returnFocusRef)
 
   // Focus moves into the dialog once it is on screen, so keyboard and
   // screen-reader users land on the question right away.

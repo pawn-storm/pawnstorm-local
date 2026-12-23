@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import type { RefObject } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 
 export type ColorPickerProps = {
   /** The colour currently chosen, preselected in the picker. */
@@ -10,6 +12,8 @@ export type ColorPickerProps = {
   onChoose: (color: 'white' | 'black') => void
   /** Called when the picker is cancelled (the button or Escape). */
   onCancel: () => void
+  /** The control focus returns to when the picker closes. */
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
 /**
@@ -20,8 +24,14 @@ export type ColorPickerProps = {
  * game on it; cancelling — with the Cancel button or Escape — changes
  * nothing.
  */
-export function ColorPicker({ value, onChoose, onCancel }: ColorPickerProps) {
+export function ColorPicker({
+  value,
+  onChoose,
+  onCancel,
+  returnFocusRef,
+}: ColorPickerProps) {
   const ref = useRef<HTMLDivElement>(null)
+  useDialogFocus(ref, returnFocusRef)
 
   // Focus moves into the dialog once it is on screen, so keyboard and
   // screen-reader users land on the question right away.
