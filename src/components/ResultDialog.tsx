@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import type { RefObject } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 
 export type ResultDialogProps = {
   /**
@@ -13,17 +15,26 @@ export type ResultDialogProps = {
    * one the dialog offers no New game control.
    */
   onNewGame?: () => void
+  /** The control focus returns to when the dialog closes. */
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
 /**
  * The dialog shown when the game is over: a real modal (`role="dialog"`
  * with a label) holding the result, a button to close it and — when the
  * player passed one — a button to start a new game. Focus moves into
- * the dialog when it opens; Escape or the button closes it and the
- * game's final position stays on the board behind.
+ * the dialog when it opens and stays inside it; Escape or the button
+ * closes it, focus goes back to `returnFocusRef`, and the game's final
+ * position stays on the board behind.
  */
-export function ResultDialog({ text, onClose, onNewGame }: ResultDialogProps) {
+export function ResultDialog({
+  text,
+  onClose,
+  onNewGame,
+  returnFocusRef,
+}: ResultDialogProps) {
   const ref = useRef<HTMLDivElement>(null)
+  useDialogFocus(ref, returnFocusRef)
 
   // Focus moves into the dialog once it is on screen, so keyboard and
   // screen-reader users land on the result right away.

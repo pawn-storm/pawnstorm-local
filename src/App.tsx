@@ -125,6 +125,8 @@ export default function App() {
   // "Start from position".
   const focusReturn = useRef<HTMLElement | null>(null)
   const moreButtonRef = useRef<HTMLButtonElement | null>(null)
+  // The game-over dialog hands focus back to the page's New game button.
+  const newGameButtonRef = useRef<HTMLButtonElement | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
   // The "Start from position" dialog stands until the player pastes a
   // valid FEN or cancels it; the game below it is untouched meanwhile.
@@ -402,6 +404,7 @@ export default function App() {
                   ? { arrow, text: hintWords }
                   : null
               }
+              resultFocusRef={newGameButtonRef}
               onNewGame={(color) => {
                 // A new game from the result dialog keeps the colour the
                 // player chose and opens the board facing their side.
@@ -430,6 +433,7 @@ export default function App() {
               <button
                 type="button"
                 data-testid="new-game-button"
+                ref={newGameButtonRef}
                 onClick={(event) => {
                   focusReturn.current = event.currentTarget
                   setMoreOpen(false)
