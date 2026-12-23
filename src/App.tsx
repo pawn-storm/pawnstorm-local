@@ -312,10 +312,16 @@ export default function App() {
   const announced = engineThinking ? 'Thinking…' : ''
   // The browser tab's title says whose move it is, so the player can tell
   // from another tab (issue #36). It follows the same state as the page.
+  // The title reads the live game, not the shown position: a player who
+  // reviews an earlier move during a search still sees "Thinking…".
   const tabTitle = tabTitleFor({
     over: game.ended,
     playerTurn: game.liveTurn === playerColor,
-    engineThinking,
+    engineThinking:
+      engine !== undefined &&
+      status !== 'unavailable' &&
+      game.liveTurn !== playerColor &&
+      !game.ended,
   })
   useEffect(() => {
     document.title = tabTitle
