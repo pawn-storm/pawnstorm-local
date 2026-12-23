@@ -31,9 +31,10 @@ export type SquareHighlights = Record<string, SquareHighlight>
  *
  * A capture is drawn as a ring inside the square, a legal destination on
  * an empty square as a centre dot, the last move as a translucent fill
- * and check as a ring. Colours are fixed rather than themed: each was
- * checked to read on both the light square (#f0d9b5) and the dark one
- * (#b58863), in the light and the dark page appearance.
+ * and check as a ring. Colours are fixed rather than themed, nor do they
+ * change with the board's colours: they were chosen for the Classic
+ * squares and read on the light and dark squares of the other boards too,
+ * in the light and the dark page appearance.
  *
  * When a square carries more than one mark the loudest wins: check beats
  * a capture, which beats a plain dot, which beats the last-move fill.

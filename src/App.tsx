@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
+import { BoardColourPicker } from './components/BoardColourPicker'
 import { ColorPicker } from './components/ColorPicker'
 import { MoreMenu } from './components/MoreMenu'
 import { MoveList } from './components/MoveList'
@@ -19,6 +20,7 @@ import { tabTitleFor } from './game/tab-title'
 import { linkColorFrom, linkPositionFrom } from './game/position'
 import { clearSavedGame, restoredGame, saveGame } from './game/saved-game'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
+import { getSavedBoardColours, saveBoardColours } from './theme/board-colours'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
 
@@ -181,6 +183,8 @@ export default function App() {
   // another press, while the player is still free to move.
   const [hintBusy, setHintBusy] = useState(false)
   const { theme, toggleTheme } = useTheme()
+  // The colours of the board, apart from the page's theme and the game.
+  const [boardColours, setBoardColours] = useState(getSavedBoardColours)
   // The mute state lives in the sound module (it decides what plays);
   // the button re-renders on its own state and mirrors it here.
   const [mutedNow, setMutedNow] = useState(isMuted)
@@ -416,6 +420,7 @@ export default function App() {
               orientation={boardOrientation}
               engine={engine ?? undefined}
               gameId={gameId}
+              colours={boardColours}
               hint={
                 hintWords !== null && arrow !== null
                   ? { arrow, text: hintWords }
@@ -531,6 +536,13 @@ export default function App() {
                 >
                   Start from position
                 </button>
+                <BoardColourPicker
+                  value={boardColours}
+                  onChange={(colours) => {
+                    setBoardColours(colours)
+                    saveBoardColours(colours)
+                  }}
+                />
               </MoreMenu>
             </div>
             {pgnNote !== null && (
