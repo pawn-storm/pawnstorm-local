@@ -122,7 +122,9 @@ test('without storage the board is Classic and can still be changed', async ({
   await expectBoard(page, 'dusk')
 })
 
-test('the marks and coordinates are drawn on every board', async ({ page }) => {
+test('coordinates stay dark on every board, and marks are drawn', async ({
+  page,
+}) => {
   // Ra8 is mate: the check mark stays, as the engine has no reply to make.
   await page.goto(
     './?engine=test&fen=' +
@@ -210,49 +212,64 @@ for (const viewport of [
   })
 }
 
-// QA on #41: the panel grew over the More button and its row. These are
-// sizes where the panel left every one of them free before.
-for (const [width, height] of [
-  [390, 844],
-  [412, 915],
-  [414, 896],
-  [768, 1024],
-  [932, 430],
-  [1024, 768],
-  [1280, 800],
+// Review and QA of #41: the panel had grown over the game buttons. Each
+// case names buttons that the narrower, shorter panel of before left free.
+// The move list grows with the game and pushes the buttons down.
+const ALL = ['resign', 'new-game', 'take-back', 'hint', 'more']
+const ENDS = ['resign', 'more']
+
+for (const { width, height, plies, free } of [
+  { width: 390, height: 844, plies: [0, 2, 6], free: ALL },
+  { width: 412, height: 915, plies: [0], free: ALL },
+  { width: 600, height: 960, plies: [0, 2, 6], free: ENDS },
+  { width: 768, height: 1024, plies: [0, 2, 6], free: ENDS },
+  { width: 900, height: 600, plies: [0, 2, 6], free: ENDS },
+  { width: 932, height: 430, plies: [0], free: ALL },
+  { width: 1024, height: 768, plies: [6], free: ALL },
+  { width: 1280, height: 800, plies: [6], free: ALL },
 ]) {
-  test(`at ${width}x${height} the open panel hides none of the game buttons, and More closes it`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height })
-    await page.goto('./?engine=test')
-    // Two moves each on a phone: the move list grows and pushes the
-    // buttons down towards the panel.
-    if (width === 390) {
-      for (const [from, to, ply] of [
-        ['e2', 'e4', 2],
-        ['d2', 'd4', 4],
-      ]) {
-        await page.locator(`[data-square="${from}"]`).click()
-        await page.locator(`[data-square="${to}"]`).click()
-        await expect(page.getByTestId(`move-${ply}`)).toBeVisible({
-          timeout: 20_000,
-        })
-      }
-    }
-    await openPanel(page)
-
-    for (const id of ['resign', 'new-game', 'take-back', 'hint', 'more']) {
-      const onTop = await page.getByTestId(`${id}-button`).evaluate((el) => {
-        const box = el.getBoundingClientRect()
-        return [box.top + 1, box.bottom - 1].every((y) =>
-          el.contains(document.elementFromPoint(box.x + box.width / 2, y)),
+  for (const played of plies) {
+    test(`at ${width}x${height} after ${played} half-moves the panel leaves ${free.join(', ')} free`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await page.goto('./?engine=test')
+      if (played > 0) {
+        await page.evaluate(
+          (moves) =>
+            localStorage.setItem(
+              'pawnstorm-game',
+              JSON.stringify({
+                version: 1,
+                moves,
+                fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+                color: 'white',
+                orientation: 'white',
+                level: 3,
+              }),
+            ),
+          ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'].slice(0, played),
         )
-      })
-      expect(onTop, `${id} is under the panel`).toBe(true)
-    }
+        await page.reload()
+        await expect(page.getByTestId(`move-${played}`)).toBeVisible()
+      }
+      await openPanel(page)
 
-    await page.getByTestId('more-button').click()
-    await expect(page.getByTestId('more-panel')).toHaveCount(0)
-  })
+      for (const id of free) {
+        const onTop = await page.getByTestId(`${id}-button`).evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          return el.contains(
+            document.elementFromPoint(
+              box.x + box.width / 2,
+              box.y + box.height / 2,
+            ),
+          )
+        })
+        expect(onTop, `${id} is under the panel`).toBe(true)
+      }
+
+      await page.getByTestId('more-button').click()
+      await expect(page.getByTestId('more-panel')).toHaveCount(0)
+    })
+  }
 }

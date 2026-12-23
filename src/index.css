@@ -598,11 +598,16 @@ body {
   border-color: var(--ink);
 }
 
-/* Where the board and the controls are stacked, the panel is wider, so
-   that its controls share rows. */
-@media (max-width: 900px) and (min-height: 501px) {
-  .more-panel {
-    width: min(23rem, calc(100vw - 1rem));
+/* On a narrow phone the panel's three PGN and position buttons share a
+   row. The panel must be no wider than 20rem and stay low: it lies just
+   under the game buttons (issue #40). */
+@media (max-width: 400px) {
+  .more-panel button {
+    padding-inline: 0.25rem;
+  }
+
+  .board-colours {
+    padding-bottom: 0.125rem;
   }
 }
 
