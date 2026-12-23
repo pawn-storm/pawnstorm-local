@@ -55,6 +55,24 @@ describe('Game', () => {
     expect(game.result).toEqual({ kind: 'checkmate', winner: 'white' })
   })
 
+  it('keeps the live game ended while an earlier position is shown', () => {
+    // After the mate, reviewing 1 move back reads no result, but the game
+    // has still ended and it is Black's turn in the live game.
+    const game = new Game('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1')
+    game.move('a1', 'a8')
+    expect(game.showMove(0)).toBe(true)
+    expect(game.over).toBe(false)
+    expect(game.ended).toBe(true)
+    expect(game.liveTurn).toBe('black')
+  })
+
+  it('reports a resignation as ended', () => {
+    const game = new Game()
+    expect(game.ended).toBe(false)
+    game.resign(true)
+    expect(game.ended).toBe(true)
+  })
+
   it('reports a stalemate as a draw', () => {
     const game = new Game('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')
     expect(game.over).toBe(true)

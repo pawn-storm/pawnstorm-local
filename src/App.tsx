@@ -15,6 +15,7 @@ import type { EngineStatus } from './engine'
 import { Game } from './game/game'
 import { hintArrowFor, hintTextFor } from './game/hint'
 import { pgnFor } from './game/pgn'
+import { tabTitleFor } from './game/tab-title'
 import { linkColorFrom, linkPositionFrom } from './game/position'
 import { clearSavedGame, restoredGame, saveGame } from './game/saved-game'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
@@ -309,6 +310,22 @@ export default function App() {
   // to speak only when its text changes: once when a search starts,
   // once when it ends, never on a plain re-render.
   const announced = engineThinking ? 'Thinking…' : ''
+  // The browser tab's title says whose move it is, so the player can tell
+  // from another tab (issue #36). It follows the same state as the page.
+  // The title reads the live game, not the shown position: a player who
+  // reviews an earlier move during a search still sees "Thinking…".
+  const tabTitle = tabTitleFor({
+    over: game.ended,
+    playerTurn: game.liveTurn === playerColor,
+    engineThinking:
+      engine !== undefined &&
+      status !== 'unavailable' &&
+      game.liveTurn !== playerColor &&
+      !game.ended,
+  })
+  useEffect(() => {
+    document.title = tabTitle
+  }, [tabTitle])
 
   // The arrow and the words are shown only while the hint's tag still
   // matches the game: the position, the game identity and the level must
