@@ -118,6 +118,14 @@ export default function App() {
   // does not change when it is confirmed; the page re-renders from this
   // state as the game ends.
   const [confirmingResign, setConfirmingResign] = useState(false)
+  // Each dialog gives keyboard focus back to the control that opened it
+  // when it closes; the opener is recorded when the dialog is opened. The
+  // More panel is closed as a dialog opens, so the dialog is never behind
+  // it, and its button is where focus goes back to from the panel's own
+  // "Start from position".
+  const focusReturn = useRef<HTMLElement | null>(null)
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
   // The "Start from position" dialog stands until the player pastes a
   // valid FEN or cancels it; the game below it is untouched meanwhile.
   const [pastingPosition, setPastingPosition] = useState(false)
@@ -411,14 +419,22 @@ export default function App() {
                 type="button"
                 data-testid="resign-button"
                 disabled={game.over}
-                onClick={() => setConfirmingResign(true)}
+                onClick={(event) => {
+                  focusReturn.current = event.currentTarget
+                  setMoreOpen(false)
+                  setConfirmingResign(true)
+                }}
               >
                 Resign
               </button>
               <button
                 type="button"
                 data-testid="new-game-button"
-                onClick={() => setPickingColor(true)}
+                onClick={(event) => {
+                  focusReturn.current = event.currentTarget
+                  setMoreOpen(false)
+                  setPickingColor(true)
+                }}
               >
                 New game
               </button>
@@ -438,7 +454,11 @@ export default function App() {
               >
                 {hintBusy ? 'Hint…' : 'Hint'}
               </button>
-              <MoreMenu>
+              <MoreMenu
+                open={moreOpen}
+                onOpenChange={setMoreOpen}
+                buttonRef={moreButtonRef}
+              >
                 <button
                   type="button"
                   data-testid="flip-board-button"
@@ -482,7 +502,11 @@ export default function App() {
                 <button
                   type="button"
                   data-testid="start-position-button"
-                  onClick={() => setPastingPosition(true)}
+                  onClick={() => {
+                    focusReturn.current = moreButtonRef.current
+                    setMoreOpen(false)
+                    setPastingPosition(true)
+                  }}
                 >
                   Start from position
                 </button>
@@ -508,6 +532,7 @@ export default function App() {
             game.resign(playerColor === 'white')
           }}
           onCancel={() => setConfirmingResign(false)}
+          returnFocusRef={focusReturn}
         />
       )}
       {pickingColor && (
@@ -523,6 +548,7 @@ export default function App() {
             setGameId((id) => id + 1)
           }}
           onCancel={() => setPickingColor(false)}
+          returnFocusRef={focusReturn}
         />
       )}
       {pastingPosition && (
@@ -538,6 +564,7 @@ export default function App() {
             setGameId((id) => id + 1)
           }}
           onCancel={() => setPastingPosition(false)}
+          returnFocusRef={focusReturn}
         />
       )}
       <footer className="app-footer">

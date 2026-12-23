@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, RefObject } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 import { pastedPositionFrom } from '../game/position'
 
 export type PositionDialogProps = {
@@ -10,6 +11,8 @@ export type PositionDialogProps = {
   onStart: (fen: string) => void
   /** Called when the dialog is cancelled (the button or Escape). */
   onCancel: () => void
+  /** The control focus returns to when the dialog closes. */
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
 /**
@@ -21,8 +24,14 @@ export type PositionDialogProps = {
  * and changes nothing; cancelling — with the Cancel button or Escape —
  * changes nothing.
  */
-export function PositionDialog({ onStart, onCancel }: PositionDialogProps) {
+export function PositionDialog({
+  onStart,
+  onCancel,
+  returnFocusRef,
+}: PositionDialogProps) {
   const ref = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, returnFocusRef)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -59,6 +68,7 @@ export function PositionDialog({ onStart, onCancel }: PositionDialogProps) {
   return (
     <div className="resign-overlay">
       <div
+        ref={dialogRef}
         className="resign-dialog position-dialog"
         data-testid="position-dialog"
         role="dialog"
