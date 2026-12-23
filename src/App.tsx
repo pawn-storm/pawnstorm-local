@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Board } from './components/Board'
 import { ColorPicker } from './components/ColorPicker'
+import { MoreMenu } from './components/MoreMenu'
 import { MoveList } from './components/MoveList'
 import { PositionDialog } from './components/PositionDialog'
 import { ResignDialog } from './components/ResignDialog'
@@ -19,6 +20,9 @@ import { clearSavedGame, restoredGame, saveGame } from './game/saved-game'
 import { isMuted, muteToggleLabel, setMuted } from './sound/sound'
 import { toggleLabel } from './theme/theme'
 import { useTheme } from './theme/use-theme'
+
+/** How long the PGN note (copied or not) stays on screen, in milliseconds. */
+const PGN_NOTE_MS = 4000
 
 /**
  * The link's position, read once when the page loads: the position to start
@@ -238,6 +242,14 @@ export default function App() {
     setPgnNote(null)
   }, [gameId])
 
+  // The copied note is a short-lived message: it clears by itself after a
+  // few seconds, so it never stays over the More panel's controls.
+  useEffect(() => {
+    if (pgnNote === null) return
+    const timer = window.setTimeout(() => setPgnNote(null), PGN_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [pgnNote])
+
   /**
    * Saves the game so far as a .pgn file: the text the PGN export writes,
    * handed to the browser as a download. The object URL is released a
@@ -392,14 +404,96 @@ export default function App() {
             />
             <EngineThinking text={announced} />
           </div>
-          <MoveList
-            game={game}
-            onFlipBoard={() =>
-              setBoardOrientation((current) =>
-                current === 'white' ? 'black' : 'white',
-              )
-            }
-          />
+          <div className="side">
+            <MoveList game={game} />
+            <div className="game-controls">
+              <button
+                type="button"
+                data-testid="resign-button"
+                disabled={game.over}
+                onClick={() => setConfirmingResign(true)}
+              >
+                Resign
+              </button>
+              <button
+                type="button"
+                data-testid="new-game-button"
+                onClick={() => setPickingColor(true)}
+              >
+                New game
+              </button>
+              <button
+                type="button"
+                data-testid="take-back-button"
+                disabled={!playerHasMoved}
+                onClick={() => game.takeBack(playerColor === 'white')}
+              >
+                Take back
+              </button>
+              <button
+                type="button"
+                data-testid="hint-button"
+                disabled={hintBusy || game.turn !== playerColor || game.over}
+                onClick={() => void askHint()}
+              >
+                {hintBusy ? 'Hint…' : 'Hint'}
+              </button>
+              <MoreMenu>
+                <button
+                  type="button"
+                  data-testid="flip-board-button"
+                  onClick={() =>
+                    setBoardOrientation((current) =>
+                      current === 'white' ? 'black' : 'white',
+                    )
+                  }
+                >
+                  Flip board
+                </button>
+                <label className="strength-control">
+                  <span className="strength-label">Engine strength</span>
+                  <select
+                    aria-label="Engine strength"
+                    data-testid="strength-select"
+                    value={level}
+                    onChange={(event) => setLevel(Number(event.target.value))}
+                  >
+                    {STRENGTH_LEVELS.map((entry) => (
+                      <option key={entry.level} value={entry.level}>
+                        {strengthLabel(entry.level)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  data-testid="download-pgn-button"
+                  onClick={downloadPgn}
+                >
+                  Download PGN
+                </button>
+                <button
+                  type="button"
+                  data-testid="copy-pgn-button"
+                  onClick={() => void copyPgn()}
+                >
+                  Copy PGN
+                </button>
+                <button
+                  type="button"
+                  data-testid="start-position-button"
+                  onClick={() => setPastingPosition(true)}
+                >
+                  Start from position
+                </button>
+              </MoreMenu>
+            </div>
+            {pgnNote !== null && (
+              <p className="pgn-note" data-testid="pgn-note" role="status">
+                {pgnNote}
+              </p>
+            )}
+          </div>
         </div>
         {openingState.message !== undefined && (
           <p className="fen-message" data-testid="fen-message" role="status">
@@ -407,87 +501,6 @@ export default function App() {
           </p>
         )}
       </main>
-      <div className="strength-bar">
-        <div className="game-controls">
-          <button
-            type="button"
-            data-testid="resign-button"
-            disabled={game.over}
-            onClick={() => setConfirmingResign(true)}
-          >
-            Resign
-          </button>
-          <button
-            type="button"
-            data-testid="new-game-button"
-            onClick={() => setPickingColor(true)}
-          >
-            New game
-          </button>
-          <button
-            type="button"
-            data-testid="take-back-button"
-            disabled={!playerHasMoved}
-            onClick={() => game.takeBack(playerColor === 'white')}
-          >
-            Take back
-          </button>
-          <button
-            type="button"
-            data-testid="hint-button"
-            disabled={hintBusy || game.turn !== playerColor || game.over}
-            onClick={() => void askHint()}
-          >
-            {hintBusy ? 'Hint…' : 'Hint'}
-          </button>
-          <button
-            type="button"
-            data-testid="download-pgn-button"
-            onClick={downloadPgn}
-          >
-            Download PGN
-          </button>
-          <button
-            type="button"
-            data-testid="copy-pgn-button"
-            onClick={() => void copyPgn()}
-          >
-            Copy PGN
-          </button>
-          <button
-            type="button"
-            data-testid="start-position-button"
-            onClick={() => setPastingPosition(true)}
-          >
-            Start from position
-          </button>
-        </div>
-        <label className="strength-control">
-          <span className="strength-label">Engine strength</span>
-          {/* The aria-label keeps the control named when the visible
-              label hides on a narrow phone (the max-width: 400px rule
-              in index.css): without it the strength select has no
-              accessible name there and an axe scan reports a critical
-              select-name violation at the story's phone size. */}
-          <select
-            aria-label="Engine strength"
-            data-testid="strength-select"
-            value={level}
-            onChange={(event) => setLevel(Number(event.target.value))}
-          >
-            {STRENGTH_LEVELS.map((entry) => (
-              <option key={entry.level} value={entry.level}>
-                {strengthLabel(entry.level)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {pgnNote !== null && (
-        <p className="pgn-note" data-testid="pgn-note" role="status">
-          {pgnNote}
-        </p>
-      )}
       {confirmingResign && (
         <ResignDialog
           onResign={() => {

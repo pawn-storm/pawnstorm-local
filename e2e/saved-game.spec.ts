@@ -2,6 +2,16 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /**
+ * Opens the More panel (PSL-28) unless it is already open: the Flip
+ * board, engine strength, PGN and Start from position controls live in it.
+ */
+async function openMore(page: Page): Promise<void> {
+  if ((await page.getByTestId('more-panel').count()) === 0) {
+    await page.getByTestId('more-button').click()
+  }
+}
+
+/**
  * PSL-20: keep my game when I reload or come back. The checks below are
  * the story's acceptance criteria: after every move the running game is
  * written to storage — its moves, the position it started from, the
@@ -101,6 +111,7 @@ test.describe('saved game', () => {
     ])
     // The player flips the board and changes the strength level; both
     // ride the save with the game.
+    await openMore(page)
     await page.getByTestId('flip-board-button').click()
     await page.getByTestId('strength-select').selectOption('6')
 
@@ -113,6 +124,7 @@ test.describe('saved game', () => {
     // The moves stand where the reload left them: the move list carries
     // them, and the strength control shows the saved level.
     await expect(page.getByTestId('move-list')).toContainText('Nf3')
+    await openMore(page)
     await expect(page.getByTestId('strength-select')).toHaveValue('6')
     // The board still faces Black's side after the flip: the squares are
     // laid out from Black's back rank, so e8 leads the board's first
@@ -141,6 +153,7 @@ test.describe('saved game', () => {
     await page.reload()
     // The colour survived: the save still holds it, the engine still
     // holds Black, and the level is the default the new game set.
+    await openMore(page)
     await expect(page.getByTestId('strength-select')).toHaveValue('3')
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('pawnstorm-game')), {

@@ -117,10 +117,37 @@ describe('App', () => {
   })
 })
 
+describe('PGN note', () => {
+  it('clears itself a few seconds after the copy, and never blocks the page', async () => {
+    engineReady()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    vi.useFakeTimers()
+    try {
+      render(<App />)
+      fireEvent.click(screen.getByTestId('more-button'))
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('copy-pgn-button'))
+      })
+      expect(screen.getByTestId('pgn-note')).toHaveTextContent(
+        'PGN copied to the clipboard.',
+      )
+      act(() => {
+        vi.advanceTimersByTime(4000)
+      })
+      expect(screen.queryByTestId('pgn-note')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('engine strength control', () => {
   it('offers levels 1 to 8, named from "1, beginner" to "8, strongest"', () => {
     engineReady()
     render(<App />)
+    // The engine strength control sits in the More panel.
+    fireEvent.click(screen.getByTestId('more-button'))
     const select = screen.getByTestId('strength-select')
     expect(screen.getByText('Engine strength')).toBeInTheDocument()
     // The select keeps its name even when the visible label hides on a
@@ -136,6 +163,7 @@ describe('engine strength control', () => {
   it('defaults to level 3', () => {
     engineReady()
     render(<App />)
+    fireEvent.click(screen.getByTestId('more-button'))
     expect(screen.getByTestId('strength-select')).toHaveValue('3')
   })
 
@@ -144,6 +172,7 @@ describe('engine strength control', () => {
     const user = userEvent.setup()
     render(<App />)
     expect(setStrengthLevel).toHaveBeenCalledWith(3)
+    await user.click(screen.getByTestId('more-button'))
     await user.selectOptions(screen.getByTestId('strength-select'), '8')
     expect(setStrengthLevel).toHaveBeenCalledWith(8)
   })
@@ -152,6 +181,7 @@ describe('engine strength control', () => {
     engineReady()
     const user = userEvent.setup()
     render(<App />)
+    await user.click(screen.getByTestId('more-button'))
     await user.selectOptions(screen.getByTestId('strength-select'), '1')
     expect(screen.getByTestId('engine-status')).toHaveTextContent(
       'Engine ready · level 1',
@@ -687,6 +717,7 @@ describe('engine thinking indicator', () => {
     // node: it is not remounted, so a screen reader hears the
     // announcement once per move, not on every render.
     const user = userEvent.setup()
+    await user.click(screen.getByTestId('more-button'))
     await user.selectOptions(screen.getByTestId('strength-select'), '8')
     expect(indicator.querySelector('[role="status"]')).toBe(region)
 
@@ -1019,6 +1050,7 @@ describe('saved game', () => {
     // The board faces Black's side, as the save carries.
     expect(squaresOf(container, 'bK')).toContain('e8')
     // The strength control shows the saved level.
+    fireEvent.click(screen.getByTestId('more-button'))
     expect(screen.getByTestId('strength-select')).toHaveValue('5')
     expect(screen.getByTestId('engine-status')).toHaveTextContent(
       'Engine ready · level 5',

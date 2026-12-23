@@ -3,6 +3,16 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /**
+ * Opens the More panel (PSL-28) unless it is already open: the Flip
+ * board, engine strength, PGN and Start from position controls live in it.
+ */
+async function openMore(page: Page): Promise<void> {
+  if ((await page.getByTestId('more-panel').count()) === 0) {
+    await page.getByTestId('more-button').click()
+  }
+}
+
+/**
  * PSL-21: the game downloads as PGN, copies to the clipboard, and a new
  * game starts from a pasted position. The checks below are the story's
  * acceptance criteria: the Download and Copy buttons export the same PGN
@@ -45,6 +55,7 @@ function pieceCount(page: Page) {
  * checking the file it suggests along the way.
  */
 async function downloadedPgn(page: Page): Promise<string> {
+  await openMore(page)
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByTestId('download-pgn-button').click(),
@@ -125,6 +136,7 @@ test('the dialog starts a game from a valid FEN, the engine moving first when it
     { timeout: 20_000 },
   )
 
+  await openMore(page)
   await page.getByTestId('start-position-button').click()
   await expect(page.getByTestId('position-dialog')).toBeVisible()
 
@@ -150,6 +162,7 @@ test('an invalid FEN shows an error beside the field and changes nothing', async
     { timeout: 20_000 },
   )
 
+  await openMore(page)
   await page.getByTestId('start-position-button').click()
   await page.getByTestId('position-input').fill('not a fen')
   await page.getByTestId('position-start').click()
@@ -179,6 +192,7 @@ test('cancelling the dialog changes nothing', async ({ page }) => {
     { timeout: 20_000 },
   )
 
+  await openMore(page)
   await page.getByTestId('start-position-button').click()
   await expect(page.getByTestId('position-dialog')).toBeVisible()
   await page.getByTestId('position-cancel').click()
@@ -206,6 +220,7 @@ test('the controls work at 1280x800 and 390x844', async ({ browser }) => {
       })
 
     // Every control is on screen and the page does not scroll.
+    await openMore(page)
     for (const testid of [
       'resign-button',
       'new-game-button',
@@ -227,6 +242,7 @@ test('the controls work at 1280x800 and 390x844', async ({ browser }) => {
     // The two PGN buttons work at this size: the file downloads and the
     // copy lands on the clipboard with its note.
     const saved = await downloadedPgn(page)
+    await openMore(page)
     await page.getByTestId('copy-pgn-button').click()
     await expect(page.getByTestId('pgn-note')).toHaveText(
       'PGN copied to the clipboard.',

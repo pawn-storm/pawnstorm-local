@@ -2,6 +2,16 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /**
+ * Opens the More panel (PSL-28) unless it is already open: the Flip
+ * board, engine strength, PGN and Start from position controls live in it.
+ */
+async function openMore(page: Page): Promise<void> {
+  if ((await page.getByTestId('more-panel').count()) === 0) {
+    await page.getByTestId('more-button').click()
+  }
+}
+
+/**
  * PSL-18: the page shows when the engine is thinking. The checks below
  * are the story's acceptance criteria: the "Thinking…" indicator is
  * shown while the engine searches for its reply, it appears as soon as
@@ -180,6 +190,7 @@ test('the live region announces the search once per move without remounting', as
 
   // A re-render that is not a search (choosing the strength level)
   // must not remount the region.
+  await openMore(page)
   await page.getByTestId('strength-select').selectOption('8')
   expect(
     await page.evaluate(
